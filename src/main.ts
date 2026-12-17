@@ -54,10 +54,41 @@ function renderFile(){
 }
 async function renderCases(){
  document.querySelectorAll<HTMLButtonElement>("nav button").forEach(b=>b.classList.toggle("active",b.dataset.tab==="cases"));title.textContent="Local investigations";
- view.innerHTML='<div class="intro"><label>WORKSPACE / SQLITE</label><h2>Investigation cases</h2><p>Cases and findings are stored locally on this device. Nothing is uploaded.</p></div><form id="case-form"><b>NEW CASE</b><div class="row"><input id="case-title" placeholder="Investigation name" required><button>CREATE CASE</button></div></form><div id="case-list" class="results"></div>';
- const refresh=async()=>{const cs=await invoke<{id:number,title:string,created_at:string,findings:number}[]>("case_list"),el=document.querySelector<HTMLElement>("#case-list")!;el.innerHTML=cs.map(c=>'<article><div><b>'+esc(c.title)+'</b><p>'+c.findings+' findings · '+esc(c.created_at)+'</p></div><button data-case="'+c.id+'">OPEN</button></article>').join("")||"No cases yet.";el.querySelectorAll<HTMLButtonElement>("[data-case]").forEach(b=>b.addEventListener("click",async()=>{const id=Number(b.dataset.case);activeCaseId=id;const rows=await invoke("case_findings",{caseId:id});el.innerHTML='<pre>'+esc(JSON.stringify(rows,null,2))+'</pre>';}));};
- document.querySelector<HTMLFormElement>("#case-form")!.addEventListener("submit",async e=>{e.preventDefault();activeCaseId=await invoke<number>("case_create",{title:document.querySelector<HTMLInputElement>("#case-title")!.value});await refresh();});await refresh();
+ view.innerHTML='<div class="intro"><label>WORKSPACE / SQLITE</label><h2>Investigation cases</h2><p>Keep findings from lookups together. Cases remain on this device. Open a case to review, export or delete its records.</p></div><form id="case-form"><b>NEW CASE</b><div class="row"><input id="case-title" placeholder="Investigation name" maxlength="160" required><button>CREATE CASE</button></div></form><div id="case-list" class="results"></div><div id="case-detail"></div>';
+ const list=document.querySelector<HTMLElement>("#case-list")!,detail=document.querySelector<HTMLElement>("#case-detail")!;
+ const refresh=async()=>{
+  const cs=await invoke<{id:number,title:string,created_at:string,findings:number}[]>("case_list");
+  list.replaceChildren();
+  if(!cs.length){list.textContent="No cases yet.";return;}
+  for(const c of cs){
+   const article=document.createElement("article"),info=document.createElement("div"),name=document.createElement("b"),meta=document.createElement("p"),open=document.createElement("button"),remove=document.createElement("button");
+   name.textContent=c.title;meta.textContent=c.findings+" findings · "+c.created_at;info.append(name,meta);
+   open.textContent="OPEN";open.addEventListener("click",()=>void showCase(c));
+   remove.textContent="DELETE";remove.addEventListener("click",async()=>{if(!confirm("Delete this case and all its findings?"))return;await invoke("case_delete",{caseId:c.id});if(activeCaseId===c.id)activeCaseId=null;detail.replaceChildren();await refresh();});
+   article.append(info,open,remove);list.append(article);
+  }
+ };
+ const showCase=async(c:{id:number,title:string})=>{
+  activeCaseId=c.id;
+  const rows=await invoke<{id:number,kind:string,title:string,detail:string,source_url:string,created_at:string}[]>("case_findings",{caseId:c.id});
+  detail.replaceChildren();
+  const heading=document.createElement("h3");heading.textContent="CASE: "+c.title;
+  const toolbar=document.createElement("div");toolbar.className="case-toolbar";
+  const exportJson=document.createElement("button");exportJson.textContent="EXPORT JSON";
+  exportJson.addEventListener("click",()=>{const blob=new Blob([JSON.stringify({case:c,findings:rows},null,2)],{type:"application/json"});const url=URL.createObjectURL(blob);const a=document.createElement("a");a.href=url;a.download="archivex-case-"+c.id+".json";a.click();URL.revokeObjectURL(url);});
+  const exportCsv=document.createElement("button");exportCsv.textContent="EXPORT CSV";
+  exportCsv.addEventListener("click",()=>{const cell=(v:unknown)=>'"'+String(v??"").replace(/"/g,'""')+'"';const lines=[["id","kind","title","detail","source_url","created_at"],...rows.map(r=>[r.id,r.kind,r.title,r.detail,r.source_url,r.created_at])].map(r=>r.map(cell).join(",")).join("\r\n");const blob=new Blob([lines],{type:"text/csv;charset=utf-8"});const url=URL.createObjectURL(blob);const a=document.createElement("a");a.href=url;a.download="archivex-case-"+c.id+".csv";a.click();URL.revokeObjectURL(url);});
+  const stop=document.createElement("button");stop.textContent="STOP ADDING TO THIS CASE";stop.addEventListener("click",()=>{activeCaseId=null;stop.textContent="CASE DISCONNECTED";stop.disabled=true;});
+  toolbar.append(exportJson,exportCsv,stop);detail.append(heading,toolbar);
+  const panel=document.createElement("div");panel.className="results";
+  if(!rows.length)panel.textContent="This case has no findings yet. Run a lookup while this case is active to save its result.";
+  for(const r of rows){const article=document.createElement("article"),body=document.createElement("div"),b=document.createElement("b"),p=document.createElement("p"),pre=document.createElement("pre");b.textContent=r.title;p.textContent=r.kind+" · "+r.created_at;pre.textContent=r.detail;body.append(b,p,pre);if(r.source_url){const a=document.createElement("a");a.href=r.source_url;a.target="_blank";a.rel="noreferrer";a.textContent="Open source";body.append(a);}article.append(body);panel.append(article);}
+  detail.append(panel);
+ };
+ document.querySelector<HTMLFormElement>("#case-form")!.addEventListener("submit",async e=>{e.preventDefault();activeCaseId=await invoke<number>("case_create",{title:document.querySelector<HTMLInputElement>("#case-title")!.value});await refresh();const cs=await invoke<{id:number,title:string}[]>("case_list");const created=cs.find(c=>c.id===activeCaseId);if(created)await showCase(created);});
+ await refresh();
 }
+
 async function renderPlugins(){
  document.querySelectorAll<HTMLButtonElement>("nav button").forEach(b=>b.classList.toggle("active",b.dataset.tab==="plugins"));title.textContent="Plugin registry";
  view.innerHTML='<div class="intro"><label>EXTENSIONS / LOCAL PLUGINS</label><h2>Plugin registry</h2><p>Local JSON manifests can add HTTPS-based public data providers. Plugins do not execute arbitrary native code.</p></div><button id="refresh-plugins">REFRESH</button><div id="plugin-list" class="results"></div>';
