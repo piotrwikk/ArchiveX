@@ -1,0 +1,8 @@
+{
+  "id": "google-dns",
+  "name": "Google Public DNS",
+  "description": "DNS over HTTPS A-record lookup",
+  "category": "DNS",
+  "endpoint": "https://dns.google/resolve",
+  "query_parameter": "name"
+}

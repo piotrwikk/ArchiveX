@@ -1,41 +1,55 @@
 # ArchiveX
 
-ArchiveX is a cross-platform desktop workspace for public web-archive research and security exposure checks, built with Tauri, Rust and TypeScript.
+ArchiveX is an open-source OSINT desktop workstation built with Rust, Tauri and TypeScript. The redesign is being developed on the `redesign` branch and is not a release.
 
-## Preview features
-- **Web archives:** Internet Archive Availability API and CDX index lookups.
-- **Password exposure:** Pwned Passwords check using k-anonymity. The password is hashed locally; only the first five SHA-1 hash characters are sent to the service. The raw password is not transmitted or stored.
-- **Email breach lookup:** Have I Been Pwned breach API using your own API key. The key is used for the request only and is not saved by ArchiveX.
+## Current development modules
+- Username discovery across a curated set of public profile URLs. A possible match is not proof of identity.
+- Domain intelligence: DNS A/AAAA/MX/NS/TXT/CAA records through Cloudflare DNS over HTTPS, RDAP registration data and certificate transparency via crt.sh.
+- Public IP intelligence: network, ASN and approximate geolocation context via ipwho.is. Private and reserved IPs are rejected.
+- Internet Archive Availability API and CDX historical snapshots.
+- Email breach notifications through Have I Been Pwned using the user's own API key.
+- Password exposure checks through Pwned Passwords k-anonymity. The raw password is hashed locally; only a five-character hash prefix is sent.
+- SHA-256 reputation lookup through CIRCL hashlookup.
+- Local file analysis: SHA-256 hashes, file signature detection and image EXIF metadata extraction. File bytes stay on the device.
+- Local SQLite investigation cases and findings.
+- Local JSON plugin registry for HTTPS API providers; plugins do not execute arbitrary native code.
+- Optional authenticated local HTTP API on 127.0.0.1:8765 with health and domain endpoints.
 
-ArchiveX does not download, store, display or search raw stolen credential dumps. A positive password result means the password appeared in the Pwned Passwords corpus; it does not identify an account. Do not enter a password you still use.
+## Privacy
+Cases are stored in the operating system's application data directory. No cloud case synchronization or telemetry is included. Provider lookups send the information needed for that query to the named provider. ArchiveX does not download, index, display or distribute raw stolen credential dumps. Do not enter a password you still use.
 
-## Requirements
-- Node.js 20+
-- Rust stable
-- Tauri prerequisites for your operating system
+## Plugins
+Place a JSON manifest named `<id>.json` in the ArchiveX application configuration directory under `plugins/`. Example:
 
-## Run locally
-~~~sh
+```json
+{
+  "id": "google-dns",
+  "name": "Google Public DNS",
+  "description": "DNS over HTTPS A-record lookup",
+  "category": "DNS",
+  "endpoint": "https://dns.google/resolve",
+  "query_parameter": "name"
+}
+```
+
+Plugins require HTTPS, block local/private targets and limit responses to 1 MB. Only install manifests you trust. This first plugin interface supports HTTPS GET providers with a configurable query parameter; it does not run arbitrary code.
+
+## Local API
+Start the API from the Developer / Local API module. It binds to localhost and creates a temporary bearer token. Endpoints: `GET /api/v1/health` and `POST /api/v1/domain` with JSON `{"domain":"example.com"}`. The token is regenerated when ArchiveX restarts.
+
+## Build from source
+Requirements: Node.js 20+, Rust stable and Tauri 2 platform prerequisites.
+
+```sh
 npm install
 npm run tauri dev
-~~~
-
-## Build locally
-~~~sh
 npm run tauri build
-~~~
+```
 
-Windows produces an NSIS installer. Linux produces .deb and .AppImage packages, subject to the host's Tauri dependencies.
+GitHub Actions builds Windows and Linux test packages as workflow artifacts only. The development workflow does not publish releases or prereleases.
 
-## Automated builds
-GitHub Actions builds Windows and Linux packages on pushes to main, version tags (v*) and manual workflow dispatch. Download test builds from the Actions run's Artifacts section.
-
-## Privacy and limitations
-- Email checks send the entered email address to Have I Been Pwned.
-- Password checks send only a five-character hash prefix to Pwned Passwords.
-- Archive results depend on Internet Archive coverage.
-- No result guarantees that an account or website has never been exposed.
-- Use only for lawful research and accounts you are authorized to investigate.
+## Limitations
+Public data may be incomplete, stale or inaccurate. IP geolocation is approximate, username matches require verification, and missing records do not prove safety. Use only for lawful research and systems or accounts you are authorized to investigate.
 
 ## License
-MIT. See LICENSE.
+MIT. See [LICENSE](LICENSE).
