@@ -1,39 +1,41 @@
 # ArchiveX
 
-A cross-platform desktop workspace for OSINT and cyber threat-intelligence research. Built with Tauri 2, Rust, React and TypeScript.
+ArchiveX is a cross-platform desktop workspace for public web-archive research and security exposure checks, built with Tauri, Rust and TypeScript.
 
-## Status
+## Preview features
+- **Web archives:** Internet Archive Availability API and CDX index lookups.
+- **Password exposure:** Pwned Passwords check using k-anonymity. The password is hashed locally; only the first five SHA-1 hash characters are sent to the service. The raw password is not transmitted or stored.
+- **Email breach lookup:** Have I Been Pwned breach API using your own API key. The key is used for the request only and is not saved by ArchiveX.
 
-Initial public MVP scaffold. Includes a desktop dashboard, in-memory case management, local IOC syntax classification and a directory of public research sources. It does **not** yet query web archives, persist data between launches, or perform automatic enrichment.
+ArchiveX does not download, store, display or search raw stolen credential dumps. A positive password result means the password appeared in the Pwned Passwords corpus; it does not identify an account. Do not enter a password you still use.
 
 ## Requirements
-
 - Node.js 20+
-- Rust stable (rustup)
-- Tauri prerequisites: https://v2.tauri.app/start/prerequisites/
+- Rust stable
+- Tauri prerequisites for your operating system
 
-## Run
-
-```bash
+## Run locally
+~~~sh
 npm install
 npm run tauri dev
-```
+~~~
 
-Build for the current platform with `npm run tauri build`. GitHub Actions is configured to build Windows, macOS and Linux bundles on tagged releases.
+## Build locally
+~~~sh
+npm run tauri build
+~~~
 
-## Privacy and safety
+Windows produces an NSIS installer. Linux produces .deb and .AppImage packages, subject to the host's Tauri dependencies.
 
-The current prototype keeps case and indicator state in memory. No telemetry or background collection is configured. Public source links open in the user's browser. Archive availability and provider rate limits vary. Use public sources lawfully and follow their terms.
+## Automated builds
+GitHub Actions builds Windows and Linux packages on pushes to main, version tags (v*) and manual workflow dispatch. Download test builds from the Actions run's Artifacts section.
 
-## Roadmap
-
-- [ ] Wayback Machine and CDX archive search
-- [ ] Common Crawl and Arquivo.pt integration
-- [ ] Local SQLite persistence and backup/restore
-- [ ] Evidence provenance and timeline
-- [ ] IOC enrichment with optional user-supplied keys
-- [ ] Investigation graph and report export
+## Privacy and limitations
+- Email checks send the entered email address to Have I Been Pwned.
+- Password checks send only a five-character hash prefix to Pwned Passwords.
+- Archive results depend on Internet Archive coverage.
+- No result guarantees that an account or website has never been exposed.
+- Use only for lawful research and accounts you are authorized to investigate.
 
 ## License
-
-MIT. See [LICENSE](LICENSE).
+MIT. See LICENSE.
