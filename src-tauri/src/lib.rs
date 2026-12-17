@@ -90,9 +90,46 @@ async fn dns_query(domain:&str,kind:&str)->Value{let c=match http_client(12){Ok(
 async fn domain_intel(input:String)->Result<Value,String>{let d=domain_name(&input)?;let c=http_client(20)?;let rdap=format!("https://rdap.org/domain/{d}");let cert=Url::parse_with_params("https://crt.sh/",&[("q",format!("%.{}",d)),("output","json".into())]).map_err(|e|e.to_string())?;let(a,aaaa,mx,ns,txt,caa,rdap_r,cert_r)=tokio::join!(dns_query(&d,"A"),dns_query(&d,"AAAA"),dns_query(&d,"MX"),dns_query(&d,"NS"),dns_query(&d,"TXT"),dns_query(&d,"CAA"),c.get(rdap).send(),c.get(cert).send());let rdap=match rdap_r{Ok(r)if r.status().is_success()=>r.json::<Value>().await.unwrap_or(Value::Null),Ok(r)=>serde_json::json!({"error":format!("RDAP HTTP {}",r.status())}),Err(e)=>serde_json::json!({"error":e.to_string()})};let certificates=match cert_r{Ok(r)if r.status().is_success()=>r.json::<Value>().await.unwrap_or(Value::Null),Ok(r)=>serde_json::json!({"error":format!("crt.sh HTTP {}",r.status())}),Err(e)=>serde_json::json!({"error":e.to_string()})};Ok(serde_json::json!({"domain":d,"dns":{"A":a,"AAAA":aaaa,"MX":mx,"NS":ns,"TXT":txt,"CAA":caa},"rdap":rdap,"certificates":certificates,"sources":["Cloudflare DNS","RDAP","crt.sh"]}))}
 #[tauri::command]
 async fn ip_intel(input:String)->Result<Value,String>{let ip:IpAddr=input.trim().parse().map_err(|_|"Enter a valid IP address.")?;if private_ip(ip){return Err("Private and reserved IP addresses are not queried.".into());}let c=http_client(15)?;let r=c.get(format!("https://ipwho.is/{ip}")).send().await.map_err(|e|e.to_string())?;if !r.status().is_success(){return Err(format!("IP provider HTTP {}",r.status()));}let v=r.json::<Value>().await.map_err(|e|e.to_string())?;if v.get("success")==Some(&Value::Bool(false)){return Err(v["message"].as_str().unwrap_or("Lookup failed").into());}Ok(v)}
-#[derive(Serialize)]struct UsernameResult{site:String,status:String,url:String}
+#[derive(Serialize)]
+struct UsernameResult { site:String, status:String, detail:String, url:String }
+
+async fn username_probe(client:reqwest::Client,site:&str,api_url:String,profile_url:String,expects_array:bool)->UsernameResult{
+    let (status,detail)=match client.get(api_url).header("accept","application/json").send().await{
+        Ok(response)=>{
+            let code=response.status();
+            if code.is_success(){
+                let body=response.json::<Value>().await.unwrap_or(Value::Null);
+                let found=if expects_array { body.as_array().map(|a|!a.is_empty()).unwrap_or(false) } else { body.as_object().map(|o|!o.is_empty()).unwrap_or(false) };
+                if found { ("Confirmed by public API".to_string(),"The platform API returned an account record for this exact username.".to_string()) }
+                else { ("No exact account returned".to_string(),"The API responded, but did not return an account record.".to_string()) }
+            }else if code==reqwest::StatusCode::NOT_FOUND || code==reqwest::StatusCode::NO_CONTENT {
+                ("Not found".to_string(),"The platform API returned no account for this username.".to_string())
+            }else{
+                (format!("Unverified (HTTP {})",code),"The platform did not provide a reliable public account response.".to_string())
+            }
+        },
+        Err(e)=>("Unavailable".to_string(),format!("Request failed: {e}"))
+    };
+    UsernameResult{site:site.into(),status,detail,url:profile_url}
+}
+
 #[tauri::command]
-async fn username_search(username:String)->Result<Vec<UsernameResult>,String>{let u=username.trim();if u.len()<2||u.len()>39||!u.chars().all(|c|c.is_ascii_alphanumeric()||c=='_'||c=='-'||c=='.'){return Err("Username must be 2–39 letters, numbers, dots, underscores or hyphens.".into());}let sites=vec![("GitHub",format!("https://github.com/{u}")),("GitLab",format!("https://gitlab.com/{u}")),("Reddit",format!("https://www.reddit.com/user/{u}/")),("Dev.to",format!("https://dev.to/{u}")),("Medium",format!("https://medium.com/@{u}")),("Keybase",format!("https://keybase.io/{u}")),("Codeberg",format!("https://codeberg.org/{u}"))];let c=http_client(10)?;let mut out=Vec::new();for(site,url)in sites{let status=match c.get(&url).send().await{Ok(r)if r.status().is_success()=>"Possible profile".into(),Ok(r)if r.status()==reqwest::StatusCode::NOT_FOUND=>"Not found".into(),Ok(r)=>format!("Uncertain (HTTP {})",r.status()),Err(_)=>"Unavailable".into()};out.push(UsernameResult{site:site.into(),status,url});}Ok(out)}
+async fn username_search(username:String)->Result<Vec<UsernameResult>,String>{
+    let u=username.trim();
+    if u.len()<2||u.len()>39||!u.chars().all(|c|c.is_ascii_alphanumeric()||c=='_'||c=='-'||c=='.'){
+        return Err("Username must be 2–39 letters, numbers, dots, underscores or hyphens.".into());
+    }
+    let client=http_client(12)?;
+    let gitlab=Url::parse_with_params("https://gitlab.com/api/v4/users",&[("username",u)]).map_err(|e|e.to_string())?.to_string();
+    let devto=Url::parse_with_params("https://dev.to/api/users/by_username",&[("username",u)]).map_err(|e|e.to_string())?.to_string();
+    let (github,gitlab_result,codeberg,devto_result)=tokio::join!(
+        username_probe(client.clone(),"GitHub",format!("https://api.github.com/users/{u}"),format!("https://github.com/{u}"),false),
+        username_probe(client.clone(),"GitLab",gitlab,format!("https://gitlab.com/{u}"),true),
+        username_probe(client.clone(),"Codeberg",format!("https://codeberg.org/api/v1/users/{u}"),format!("https://codeberg.org/{u}"),false),
+        username_probe(client.clone(),"Dev.to",devto,format!("https://dev.to/{u}"),false)
+    );
+    Ok(vec![github,gitlab_result,codeberg,devto_result])
+}
 #[tauri::command]
 async fn hash_lookup(input:String)->Result<Value,String>{let h=input.trim().to_ascii_lowercase();if h.len()!=64||!h.chars().all(|c|c.is_ascii_hexdigit()){return Err("Enter a 64-character SHA-256 hash.".into());}let c=http_client(15)?;let r=c.get(format!("https://hashlookup.circl.lu/lookup/sha256/{h}")).send().await.map_err(|e|e.to_string())?;if r.status()==reqwest::StatusCode::NOT_FOUND{return Ok(serde_json::json!({"found":false,"hash":h}));}if !r.status().is_success(){return Err(format!("Hashlookup HTTP {}",r.status()));}Ok(serde_json::json!({"found":true,"hash":h,"record":r.json::<Value>().await.map_err(|e|e.to_string())?}))}
 fn database(app:&AppHandle)->Result<rusqlite::Connection,String>{let mut p:PathBuf=app.path().app_data_dir().map_err(|e|e.to_string())?;std::fs::create_dir_all(&p).map_err(|e|e.to_string())?;p.push("archivex.sqlite3");let c=rusqlite::Connection::open(p).map_err(|e|e.to_string())?;c.execute_batch("PRAGMA foreign_keys=ON; CREATE TABLE IF NOT EXISTS cases(id INTEGER PRIMARY KEY AUTOINCREMENT,title TEXT NOT NULL,created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP); CREATE TABLE IF NOT EXISTS findings(id INTEGER PRIMARY KEY AUTOINCREMENT,case_id INTEGER NOT NULL,kind TEXT NOT NULL,title TEXT NOT NULL,detail TEXT NOT NULL,source_url TEXT NOT NULL DEFAULT '',created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,FOREIGN KEY(case_id) REFERENCES cases(id) ON DELETE CASCADE);").map_err(|e|e.to_string())?;Ok(c)}
