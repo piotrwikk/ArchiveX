@@ -124,10 +124,11 @@ async fn domain_intel(input:String)->Result<Value,String>{
     let dmarc_answers=dmarc.get("Answer").and_then(Value::as_array).cloned().unwrap_or_default();
     let dmarc_records:Vec<String>=dmarc_answers.iter().filter_map(|v|v.get("data").and_then(Value::as_str))
         .map(|v|v.trim_matches('"').to_string()).collect();
+    let mx_records=mx.get("Answer").cloned().unwrap_or(Value::Null);
     Ok(serde_json::json!({
         "domain":d,
         "dns":{"A":a,"AAAA":aaaa,"MX":mx,"NS":ns,"TXT":txt,"CAA":caa},
-        "email_security":{"spf_records":spf,"dmarc_records":dmarc_records,"mx_records":mx.get("Answer").cloned().unwrap_or(Value::Null)},
+        "email_security":{"spf_records":spf,"dmarc_records":dmarc_records,"mx_records":mx_records},
         "rdap":rdap,
         "subdomains":subdomains.into_iter().take(500).collect::<Vec<_>>(),
         "certificate_records":certificates.as_array().map(|a|a.len()).unwrap_or(0),
