@@ -14,10 +14,32 @@ function results(items:Item[]){const el=document.querySelector<HTMLElement>("#re
 async function run(task:()=>Promise<Item[]>){const el=document.querySelector<HTMLElement>("#results")!;el.className="results";el.textContent="Contacting public source…";try{const items=await task();results(items);if(activeCaseId!==null){for(const item of items){await invoke("case_add_finding",{caseId:activeCaseId,kind:"public lookup",title:item.title,detail:item.detail,sourceUrl:item.url||null});}}}catch(e){el.className="results error";el.textContent=e instanceof Error?e.message:String(e);}}
 
 let activeCaseId:number|null=null;
+function renderStructured(el:HTMLElement,value:unknown){
+ el.replaceChildren();
+ const add=(parent:HTMLElement,key:string,val:unknown)=>{
+  const row=document.createElement("div");row.className="data-row";
+  const name=document.createElement("span");name.className="data-key";name.textContent=key;
+  const content=document.createElement("div");content.className="data-value";
+  if(val===null||val===undefined){content.textContent="—";}
+  else if(typeof val==="object"){
+   const details=document.createElement("details");details.open=Array.isArray(val);
+   const summary=document.createElement("summary");summary.textContent=Array.isArray(val)?`${val.length} records`:"View details";
+   details.append(summary);
+   const nested=document.createElement("div");nested.className="data-nested";
+   if(Array.isArray(val)){if(!val.length)nested.textContent="No records returned";else val.forEach((item,i)=>add(nested,String(i+1),item));}
+   else Object.entries(val as Record<string,unknown>).forEach(([k,v])=>add(nested,k,v));
+   details.append(nested);content.append(details);
+  }else{content.textContent=String(val);}
+  row.append(name,content);parent.append(row);
+ };
+ if(Array.isArray(value)){if(!value.length){el.textContent="No records returned.";return;}value.forEach((v,i)=>add(el,String(i+1),v));}
+ else if(value&&typeof value==="object")Object.entries(value as Record<string,unknown>).forEach(([k,v])=>add(el,k,v));
+ else el.textContent=String(value);
+}
 function extraPage(tab:Tab,kicker:string,heading:string,description:string,field:string,button:string,note:string,task:(v:string)=>Promise<unknown>){
  document.querySelectorAll<HTMLButtonElement>("nav button").forEach(b=>b.classList.toggle("active",b.dataset.tab===tab));title.textContent=heading;
  view.innerHTML='<div class="intro"><label>'+kicker+'</label><h2>'+heading+'</h2><p>'+description+'</p></div><form id="extra-form"><b>SEARCH VALUE</b><input id="extra-value" placeholder="'+field+'" required><div class="row"><button>'+button+'</button></div><small>'+note+'</small></form><div id="results" class="results">Waiting for input.</div>';
- document.querySelector<HTMLFormElement>("#extra-form")!.addEventListener("submit",e=>{e.preventDefault();const v=document.querySelector<HTMLInputElement>("#extra-value")!.value.trim(),el=document.querySelector<HTMLElement>("#results")!;el.textContent="Querying public sources...";void task(v).then(async x=>{el.textContent=JSON.stringify(x,null,2);if(activeCaseId!==null){await invoke("case_add_finding",{caseId:activeCaseId,kind:tab,title:heading,detail:JSON.stringify(x),sourceUrl:null});}}).catch(x=>{el.textContent=String(x);el.className="results error";});});
+ document.querySelector<HTMLFormElement>("#extra-form")!.addEventListener("submit",e=>{e.preventDefault();const v=document.querySelector<HTMLInputElement>("#extra-value")!.value.trim(),el=document.querySelector<HTMLElement>("#results")!;el.textContent="Querying public sources...";void task(v).then(async x=>{renderStructured(el,x);if(activeCaseId!==null){await invoke("case_add_finding",{caseId:activeCaseId,kind:tab,title:heading,detail:JSON.stringify(x),sourceUrl:null});}}).catch(x=>{el.textContent=String(x);el.className="results error";});});
 }
 function renderUsername(){extraPage("username","IDENTITY / PUBLIC PROFILES","Username discovery","Check a username against public profile URLs. A possible match is not proof of identity.","example_user","SEARCH PROFILES","No private account access. Some platforms block automated requests.",v=>invoke("username_search",{username:v}));}
 function renderDomain(){extraPage("domain","INFRASTRUCTURE / DOMAIN","Domain intelligence","DNS records, RDAP registration data and certificate transparency names.","example.com","ANALYZE DOMAIN","Cloudflare DNS over HTTPS / RDAP / crt.sh.",v=>invoke("domain_intel",{input:v}));}
