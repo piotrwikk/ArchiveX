@@ -77,7 +77,7 @@ async fn email_breach_lookup(email:String, api_key:String)->Result<Vec<Value>,St
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::Builder::default().invoke_handler(tauri::generate_handler![archive_lookup,check_password_exposure,email_breach_lookup,domain_intel,ip_intel,username_search,hash_lookup,case_list,case_create,case_add_finding,case_findings,case_delete,plugin_list,plugin_run,start_local_api]).run(tauri::generate_context!()).expect("error while running ArchiveX");
+    tauri::Builder::default().invoke_handler(tauri::generate_handler![archive_lookup,check_password_exposure,email_breach_lookup,domain_intel,ip_intel,username_search,hash_lookup,url_inspect,github_intel,case_list,case_create,case_add_finding,case_findings,case_delete,plugin_list,plugin_run,start_local_api]).run(tauri::generate_context!()).expect("error while running ArchiveX");
 }
 
 
@@ -179,6 +179,75 @@ async fn username_search(username:String)->Result<Vec<UsernameResult>,String>{
 }
 #[tauri::command]
 async fn hash_lookup(input:String)->Result<Value,String>{let h=input.trim().to_ascii_lowercase();if h.len()!=64||!h.chars().all(|c|c.is_ascii_hexdigit()){return Err("Enter a 64-character SHA-256 hash.".into());}let c=http_client(15)?;let r=c.get(format!("https://hashlookup.circl.lu/lookup/sha256/{h}")).send().await.map_err(|e|e.to_string())?;if r.status()==reqwest::StatusCode::NOT_FOUND{return Ok(serde_json::json!({"found":false,"hash":h}));}if !r.status().is_success(){return Err(format!("Hashlookup HTTP {}",r.status()));}Ok(serde_json::json!({"found":true,"hash":h,"record":r.json::<Value>().await.map_err(|e|e.to_string())?}))}
+
+#[tauri::command]
+async fn url_inspect(input:String)->Result<Value,String>{
+    let normalized=safe_url(&input)?;
+    let parsed=Url::parse(&normalized).map_err(|e|e.to_string())?;
+    let host=parsed.host_str().ok_or("Missing hostname")?.to_string();
+    let client=reqwest::Client::builder().timeout(Duration::from_secs(18)).redirect(reqwest::redirect::Policy::none()).user_agent("ArchiveX/0.2.0").build().map_err(|e|e.to_string())?;
+    let response=client.get(&normalized).send().await.map_err(|e|format!("Website request failed: {e}"))?;
+    let status=response.status();
+    let headers=response.headers().clone();
+    let get=|name:&str|headers.get(name).and_then(|v|v.to_str().ok()).map(str::to_string);
+    let security=serde_json::json!({
+        "strict_transport_security":get("strict-transport-security"),
+        "content_security_policy":get("content-security-policy"),
+        "x_content_type_options":get("x-content-type-options"),
+        "x_frame_options":get("x-frame-options"),
+        "referrer_policy":get("referrer-policy"),
+        "permissions_policy":get("permissions-policy")
+    });
+    let missing:Vec<&str>=["strict-transport-security","content-security-policy","x-content-type-options","x-frame-options","referrer-policy"].into_iter().filter(|h|headers.get(*h).is_none()).collect();
+    Ok(serde_json::json!({
+        "requested_url":normalized,"host":host,"http_status":status.as_u16(),
+        "status_text":status.canonical_reason().unwrap_or("Unknown"),
+        "https":parsed.scheme()=="https","redirect_location":get("location"),
+        "redirect_not_followed":status.is_redirection(),
+        "content_type":get("content-type"),"content_length":get("content-length"),
+        "server_header":get("server"),"security_headers":security,
+        "missing_common_security_headers":missing,
+        "note":"Header presence is not a full security assessment. This check does not crawl paths or test vulnerabilities."
+    }))
+}
+#[tauri::command]
+async fn github_intel(username:String)->Result<Value,String>{
+    let u=username.trim();
+    if u.is_empty()||u.len()>39||!u.chars().all(|c|c.is_ascii_alphanumeric()||c=='-'){
+        return Err("Enter a valid GitHub username (letters, numbers and hyphens; up to 39 characters).".into());
+    }
+    let client=http_client(18)?;
+    let profile_url=format!("https://api.github.com/users/{u}");
+    let repos_url=format!("https://api.github.com/users/{u}/repos?sort=updated&per_page=10&type=owner");
+    let (profile_response,repos_response)=tokio::join!(client.get(profile_url).send(),client.get(repos_url).send());
+    let profile_response=profile_response.map_err(|e|format!("GitHub profile request failed: {e}"))?;
+    if profile_response.status()==reqwest::StatusCode::NOT_FOUND{return Ok(serde_json::json!({"found":false,"username":u}));}
+    if profile_response.status()==reqwest::StatusCode::FORBIDDEN{return Err("GitHub API rate limit reached. Try again later.".into());}
+    if !profile_response.status().is_success(){return Err(format!("GitHub profile API returned HTTP {}",profile_response.status()));}
+    let profile=profile_response.json::<Value>().await.map_err(|e|e.to_string())?;
+    let repos_response=repos_response.map_err(|e|format!("GitHub repositories request failed: {e}"))?;
+    if repos_response.status()==reqwest::StatusCode::FORBIDDEN{return Err("GitHub API rate limit reached while retrieving repositories.".into());}
+    if !repos_response.status().is_success(){return Err(format!("GitHub repositories API returned HTTP {}",repos_response.status()));}
+    let repos=repos_response.json::<Vec<Value>>().await.map_err(|e|e.to_string())?;
+    let repositories:Vec<Value>=repos.into_iter().map(|r|serde_json::json!({
+        "name":r.get("full_name").cloned().unwrap_or(Value::Null),
+        "description":r.get("description").cloned().unwrap_or(Value::Null),
+        "language":r.get("language").cloned().unwrap_or(Value::Null),
+        "stars":r.get("stargazers_count").cloned().unwrap_or(Value::Null),
+        "forks":r.get("forks_count").cloned().unwrap_or(Value::Null),
+        "updated_at":r.get("updated_at").cloned().unwrap_or(Value::Null),
+        "url":r.get("html_url").cloned().unwrap_or(Value::Null),
+        "archived":r.get("archived").cloned().unwrap_or(Value::Null)
+    })).collect();
+    Ok(serde_json::json!({
+        "found":true,
+        "profile":{"login":profile.get("login"),"name":profile.get("name"),"bio":profile.get("bio"),"company":profile.get("company"),"location":profile.get("location"),"blog":profile.get("blog"),"public_repos":profile.get("public_repos"),"followers":profile.get("followers"),"following":profile.get("following"),"created_at":profile.get("created_at"),"profile_url":profile.get("html_url")},
+        "recent_public_repositories":repositories,
+        "source":"GitHub public REST API",
+        "caution":"Public profile details are self-reported and do not establish a real-world identity."
+    }))
+}
+
 fn database(app:&AppHandle)->Result<rusqlite::Connection,String>{let mut p:PathBuf=app.path().app_data_dir().map_err(|e|e.to_string())?;std::fs::create_dir_all(&p).map_err(|e|e.to_string())?;p.push("archivex.sqlite3");let c=rusqlite::Connection::open(p).map_err(|e|e.to_string())?;c.execute_batch("PRAGMA foreign_keys=ON; CREATE TABLE IF NOT EXISTS cases(id INTEGER PRIMARY KEY AUTOINCREMENT,title TEXT NOT NULL,created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP); CREATE TABLE IF NOT EXISTS findings(id INTEGER PRIMARY KEY AUTOINCREMENT,case_id INTEGER NOT NULL,kind TEXT NOT NULL,title TEXT NOT NULL,detail TEXT NOT NULL,source_url TEXT NOT NULL DEFAULT '',created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,FOREIGN KEY(case_id) REFERENCES cases(id) ON DELETE CASCADE);").map_err(|e|e.to_string())?;Ok(c)}
 #[tauri::command]
 fn case_list(app:AppHandle)->Result<Vec<Value>,String>{let c=database(&app)?;let mut s=c.prepare("SELECT id,title,created_at,(SELECT COUNT(*) FROM findings WHERE case_id=cases.id) FROM cases ORDER BY id DESC").map_err(|e|e.to_string())?;let rows=s.query_map([],|r|Ok(serde_json::json!({"id":r.get::<_,i64>(0)?,"title":r.get::<_,String>(1)?,"created_at":r.get::<_,String>(2)?,"findings":r.get::<_,i64>(3)?}))).map_err(|e|e.to_string())?;rows.collect::<Result<Vec<_>,_>>().map_err(|e|e.to_string())}
