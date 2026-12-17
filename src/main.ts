@@ -11,7 +11,7 @@ const view=document.querySelector<HTMLElement>("#view")!,title=document.querySel
 type Tab="archive"|"password"|"email"|"about"|"username"|"domain"|"ip"|"hash"|"file"|"cases"|"plugins"|"api";
 const esc=(s:string)=>s.replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]!));
 function results(items:Item[]){const el=document.querySelector<HTMLElement>("#results")!;if(!items.length){el.className="results";el.innerHTML="<b>No matching records returned</b><p>This does not prove that no archive or exposure exists.</p>";return;}el.className="results";el.innerHTML=items.map(x=>'<article><div><b>'+esc(x.title)+'</b><p>'+esc(x.detail)+'</p></div>'+(x.url?'<a target="_blank" rel="noreferrer" href="'+esc(x.url)+'">Open source ↗</a>':"")+"</article>").join("");}
-async function run(task:()=>Promise<Item[]>){const el=document.querySelector<HTMLElement>("#results")!;el.className="results";el.textContent="Contacting public source…";try{results(await task());}catch(e){el.className="results error";el.textContent=e instanceof Error?e.message:String(e);}}
+async function run(task:()=>Promise<Item[]>){const el=document.querySelector<HTMLElement>("#results")!;el.className="results";el.textContent="Contacting public source…";try{const items=await task();results(items);if(activeCaseId!==null){for(const item of items){await invoke("case_add_finding",{caseId:activeCaseId,kind:"public lookup",title:item.title,detail:item.detail,sourceUrl:item.url||null});}}}catch(e){el.className="results error";el.textContent=e instanceof Error?e.message:String(e);}}
 
 let activeCaseId:number|null=null;
 function extraPage(tab:Tab,kicker:string,heading:string,description:string,field:string,button:string,note:string,task:(v:string)=>Promise<unknown>){
