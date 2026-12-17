@@ -32,11 +32,10 @@ async fn archive_lookup(input: String) -> Result<ArchiveResponse, String> {
     let response = client.get(cdx).send().await.map_err(|e| format!("CDX request failed: {e}"))?;
     let mut snapshots = Vec::new();
     if response.status().is_success() {
-        let body = response.text().await.unwrap_or_default();
-        let mut lines = body.lines(); let _ = lines.next();
-        for line in lines.take(100) {
-            if let Ok(row) = serde_json::from_str::<Vec<String>>(line) {
-                if row.len() >= 3 { snapshots.push(serde_json::json!({"timestamp":row[0],"original":row[1],"statuscode":row[2]})); }
+        let rows=response.json::<Vec<Vec<String>>>().await.unwrap_or_default();
+        for row in rows.into_iter().skip(1).take(100) {
+            if row.len()>=3 {
+                snapshots.push(serde_json::json!({"timestamp":row[0],"original":row[1],"statuscode":row[2]}));
             }
         }
     }
@@ -87,7 +86,54 @@ fn private_ip(ip:IpAddr)->bool{match ip{IpAddr::V4(v)=>v.is_private()||v.is_loop
 fn domain_name(input:&str)->Result<String,String>{let p=Url::parse(&format!("https://{}",input.trim().trim_end_matches('.'))).map_err(|_|"Invalid domain name.")?;let h=p.host_str().ok_or("Missing hostname")?.to_lowercase();if h.parse::<IpAddr>().is_ok()||h=="localhost"||h.ends_with(".local")||!h.contains('.')||h.len()>253{return Err("Enter a public DNS domain name.".into());}if h.chars().any(|c|!(c.is_ascii_alphanumeric()||c=='.'||c=='-')){return Err("Invalid domain characters.".into());}Ok(h)}
 async fn dns_query(domain:&str,kind:&str)->Value{let c=match http_client(12){Ok(c)=>c,Err(e)=>return serde_json::json!({"error":e})};let u=match Url::parse_with_params("https://cloudflare-dns.com/dns-query",&[("name",domain),("type",kind)]){Ok(u)=>u,Err(e)=>return serde_json::json!({"error":e.to_string()})};match c.get(u).header("accept","application/dns-json").send().await{Ok(r)if r.status().is_success()=>r.json::<Value>().await.unwrap_or(Value::Null),Ok(r)=>serde_json::json!({"error":format!("HTTP {}",r.status())}),Err(e)=>serde_json::json!({"error":e.to_string()})}}
 #[tauri::command]
-async fn domain_intel(input:String)->Result<Value,String>{let d=domain_name(&input)?;let c=http_client(20)?;let rdap=format!("https://rdap.org/domain/{d}");let cert=Url::parse_with_params("https://crt.sh/",&[("q",format!("%.{}",d)),("output","json".into())]).map_err(|e|e.to_string())?;let(a,aaaa,mx,ns,txt,caa,rdap_r,cert_r)=tokio::join!(dns_query(&d,"A"),dns_query(&d,"AAAA"),dns_query(&d,"MX"),dns_query(&d,"NS"),dns_query(&d,"TXT"),dns_query(&d,"CAA"),c.get(rdap).send(),c.get(cert).send());let rdap=match rdap_r{Ok(r)if r.status().is_success()=>r.json::<Value>().await.unwrap_or(Value::Null),Ok(r)=>serde_json::json!({"error":format!("RDAP HTTP {}",r.status())}),Err(e)=>serde_json::json!({"error":e.to_string()})};let certificates=match cert_r{Ok(r)if r.status().is_success()=>r.json::<Value>().await.unwrap_or(Value::Null),Ok(r)=>serde_json::json!({"error":format!("crt.sh HTTP {}",r.status())}),Err(e)=>serde_json::json!({"error":e.to_string()})};Ok(serde_json::json!({"domain":d,"dns":{"A":a,"AAAA":aaaa,"MX":mx,"NS":ns,"TXT":txt,"CAA":caa},"rdap":rdap,"certificates":certificates,"sources":["Cloudflare DNS","RDAP","crt.sh"]}))}
+async fn domain_intel(input:String)->Result<Value,String>{
+    let d=domain_name(&input)?;
+    let c=http_client(20)?;
+    let rdap=format!("https://rdap.org/domain/{d}");
+    let cert=Url::parse_with_params("https://crt.sh/",&[("q",format!("%.{}",d)),("output","json".into())]).map_err(|e|e.to_string())?;
+    let dmarc_name=format!("_dmarc.{d}");
+    let (a,aaaa,mx,ns,txt,caa,dmarc,rdap_r,cert_r)=tokio::join!(
+        dns_query(&d,"A"),dns_query(&d,"AAAA"),dns_query(&d,"MX"),dns_query(&d,"NS"),
+        dns_query(&d,"TXT"),dns_query(&d,"CAA"),dns_query(&dmarc_name,"TXT"),
+        c.get(rdap).send(),c.get(cert).send()
+    );
+    let rdap=match rdap_r{
+        Ok(r)if r.status().is_success()=>r.json::<Value>().await.unwrap_or(Value::Null),
+        Ok(r)=>serde_json::json!({"error":format!("RDAP HTTP {}",r.status())}),
+        Err(e)=>serde_json::json!({"error":e.to_string()})
+    };
+    let certificates=match cert_r{
+        Ok(r)if r.status().is_success()=>r.json::<Value>().await.unwrap_or(Value::Null),
+        Ok(r)=>serde_json::json!({"error":format!("crt.sh HTTP {}",r.status())}),
+        Err(e)=>serde_json::json!({"error":e.to_string()})
+    };
+    let mut subdomains=std::collections::BTreeSet::new();
+    if let Some(records)=certificates.as_array(){
+        for record in records.iter().take(5000){
+            if let Some(names)=record.get("name_value").and_then(Value::as_str){
+                for name in names.lines(){
+                    let clean=name.trim().trim_start_matches("*.").to_ascii_lowercase();
+                    if clean==d || clean.ends_with(&format!(".{d}")) { subdomains.insert(clean); }
+                }
+            }
+        }
+    }
+    let txt_answers=txt.get("Answer").and_then(Value::as_array).cloned().unwrap_or_default();
+    let spf:Vec<String>=txt_answers.iter().filter_map(|v|v.get("data").and_then(Value::as_str))
+        .filter(|v|v.to_ascii_lowercase().contains("v=spf1")).map(|v|v.trim_matches('"').to_string()).collect();
+    let dmarc_answers=dmarc.get("Answer").and_then(Value::as_array).cloned().unwrap_or_default();
+    let dmarc_records:Vec<String>=dmarc_answers.iter().filter_map(|v|v.get("data").and_then(Value::as_str))
+        .map(|v|v.trim_matches('"').to_string()).collect();
+    Ok(serde_json::json!({
+        "domain":d,
+        "dns":{"A":a,"AAAA":aaaa,"MX":mx,"NS":ns,"TXT":txt,"CAA":caa},
+        "email_security":{"spf_records":spf,"dmarc_records":dmarc_records,"mx_records":mx.get("Answer").cloned().unwrap_or(Value::Null)},
+        "rdap":rdap,
+        "subdomains":subdomains.into_iter().take(500).collect::<Vec<_>>(),
+        "certificate_records":certificates.as_array().map(|a|a.len()).unwrap_or(0),
+        "sources":["Cloudflare DNS over HTTPS","RDAP","crt.sh certificate transparency"]
+    }))
+}
 #[tauri::command]
 async fn ip_intel(input:String)->Result<Value,String>{let ip:IpAddr=input.trim().parse().map_err(|_|"Enter a valid IP address.")?;if private_ip(ip){return Err("Private and reserved IP addresses are not queried.".into());}let c=http_client(15)?;let r=c.get(format!("https://ipwho.is/{ip}")).send().await.map_err(|e|e.to_string())?;if !r.status().is_success(){return Err(format!("IP provider HTTP {}",r.status()));}let v=r.json::<Value>().await.map_err(|e|e.to_string())?;if v.get("success")==Some(&Value::Bool(false)){return Err(v["message"].as_str().unwrap_or("Lookup failed").into());}Ok(v)}
 #[derive(Serialize)]
