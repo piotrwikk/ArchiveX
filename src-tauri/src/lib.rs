@@ -184,7 +184,11 @@ async fn hash_lookup(input:String)->Result<Value,String>{let h=input.trim().to_a
 async fn url_inspect(input:String)->Result<Value,String>{
     let normalized=safe_url(&input)?;
     let parsed=Url::parse(&normalized).map_err(|e|e.to_string())?;
+    if !parsed.username().is_empty() || parsed.password().is_some(){return Err("URLs containing embedded credentials are not allowed.".into());}
     let host=parsed.host_str().ok_or("Missing hostname")?.to_string();
+    let port=parsed.port_or_known_default().ok_or("Unknown destination port")?;
+    let resolved=tokio::net::lookup_host((host.as_str(),port)).await.map_err(|_|"Website hostname could not be resolved.")?;
+    if resolved.into_iter().any(|addr|private_ip(addr.ip())){return Err("The website hostname resolves to a private or reserved address.".into());}
     let client=reqwest::Client::builder().timeout(Duration::from_secs(18)).redirect(reqwest::redirect::Policy::none()).user_agent("ArchiveX/0.2.0").build().map_err(|e|e.to_string())?;
     let response=client.get(&normalized).send().await.map_err(|e|format!("Website request failed: {e}"))?;
     let status=response.status();
