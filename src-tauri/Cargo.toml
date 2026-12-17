@@ -1,6 +1,6 @@
 [package]
 name = "archivex"
-version = "0.2.0"
+version = "0.3.0"
 description = "Open-source intelligence desktop workspace"
 authors = ["ArchiveX contributors"]
 edition = "2021"
