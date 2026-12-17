@@ -4,6 +4,7 @@ use serde_json::Value;
 use sha1::{Digest, Sha1};
 use std::time::Duration;
 use url::Url;
+use zeroize::Zeroize;
 
 #[derive(Serialize)]
 struct ArchiveResponse { availability: Value, snapshots: Vec<Value> }
@@ -42,11 +43,11 @@ async fn archive_lookup(input: String) -> Result<ArchiveResponse, String> {
 }
 
 #[tauri::command]
-async fn check_password_exposure(password: String) -> Result<Value, String> {
-    if password.is_empty() || password.len() > 1024 { return Err("Enter a password between 1 and 1024 bytes.".into()); }
+async fn check_password_exposure(mut password: String) -> Result<Value, String> {
+    if password.is_empty() || password.len() > 1024 { password.zeroize(); return Err("Enter a password between 1 and 1024 bytes.".into()); }
     let digest = hex::encode_upper(Sha1::digest(password.as_bytes()));
     let (prefix, suffix) = digest.split_at(5);
-    drop(password);
+    password.zeroize();
     let client = reqwest::Client::builder().timeout(Duration::from_secs(20)).user_agent("ArchiveX/0.1.0").build().map_err(|e| e.to_string())?;
     let response = client.get(format!("https://api.pwnedpasswords.com/range/{prefix}")).header("Add-Padding","true").send().await.map_err(|e| format!("Pwned Passwords request failed: {e}"))?;
     if !response.status().is_success() { return Err(format!("Pwned Passwords returned HTTP {}",response.status())); }
