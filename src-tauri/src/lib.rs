@@ -240,16 +240,15 @@ struct OsintToolInfo {
 }
 fn osint_catalog() -> Vec<(&'static str,&'static str,&'static str,&'static str,&'static str,&'static str,&'static str,&'static str,&'static str,&'static str)> {
     vec![
-        ("sherlock","Sherlock","Username","Searches public websites for accounts matching an exact username.","sherlock","https://github.com/sherlock-project/sherlock","MIT","pipx install sherlock-project","pipx install sherlock-project","pipx"),
-        ("maigret","Maigret","Username","Username search with profile metadata and report output.","maigret","https://github.com/soxoj/maigret","MIT","pipx install maigret","pipx install maigret","pipx"),
-        ("holehe","Holehe","Email","Checks public registration signals for an email address; provider-dependent.","holehe","https://github.com/megadose/holehe","GPL-3.0","pipx install holehe","pipx install holehe","pipx"),
-        ("theharvester","theHarvester","Domain","Collects public emails, hosts and names from supported sources.","theHarvester","https://github.com/laramies/theHarvester","GPL-2.0","pipx install theHarvester","pipx install theHarvester","pipx"),
-        ("subfinder","Subfinder","Domain","Passive subdomain discovery using configured public sources.","subfinder","https://github.com/projectdiscovery/subfinder","MIT","Automatic: official prebuilt Windows/Linux release","Automatic: official prebuilt Linux release","release"),
-        ("httpx","ProjectDiscovery httpx","Web probe","Checks an explicitly supplied host for HTTP status, page title and detected technologies. Only use on authorized targets.","httpx","https://github.com/projectdiscovery/httpx","MIT","Automatic: official prebuilt Windows/Linux release","Automatic: official prebuilt Linux release","release"),
-        ("dnsx","dnsx","DNS","Resolves DNS records for a supplied domain using a fast DNS toolkit.","dnsx","https://github.com/projectdiscovery/dnsx","MIT","Automatic: official prebuilt Windows/Linux release","Automatic: official prebuilt Linux release","release"),
-        ("katana","Katana","Web crawler","Crawls a supplied website to depth two. Only use on sites you own or are authorized to assess.","katana","https://github.com/projectdiscovery/katana","MIT","Automatic: official prebuilt Windows/Linux release","Automatic: official prebuilt Linux release","release"),
-        ("gau","GetAllURLs (gau)","URLs","Collects known URLs for a domain from public sources.","gau","https://github.com/lc/gau","MIT","Automatic: official prebuilt Windows/Linux release","Automatic: official prebuilt Linux release","release"),
-        ("waybackurls","waybackurls","URLs","Retrieves URLs known to the Internet Archive for a domain.","waybackurls","https://github.com/tomnomnom/waybackurls","MIT","Install manually: upstream does not publish a supported binary release","Install manually: upstream does not publish a supported binary release","manual"),
+        ("subfinder","Subfinder","Passive discovery","Finds subdomains using passive public sources; API keys may improve coverage.","subfinder","https://github.com/projectdiscovery/subfinder","MIT","Official prebuilt Windows/Linux release","Official prebuilt Linux release","release"),
+        ("httpx","ProjectDiscovery httpx","Web metadata","Collects HTTP status, title and technology metadata for a supplied host. Use only on authorized targets.","httpx","https://github.com/projectdiscovery/httpx","MIT","Official prebuilt Windows/Linux release","Official prebuilt Linux release","release"),
+        ("dnsx","dnsx","DNS","Resolves DNS records for a supplied domain using a fast DNS toolkit.","dnsx","https://github.com/projectdiscovery/dnsx","MIT","Official prebuilt Windows/Linux release","Official prebuilt Linux release","release"),
+        ("katana","Katana","Web crawling","Crawls a supplied website to depth two. Use only on sites you own or are authorized to assess.","katana","https://github.com/projectdiscovery/katana","MIT","Official prebuilt Windows/Linux release","Official prebuilt Linux release","release"),
+        ("gau","GetAllURLs (gau)","URL intelligence","Collects known URLs for a domain from public sources.","gau","https://github.com/lc/gau","MIT","Official prebuilt Windows release","Official prebuilt Linux release","release"),
+        ("urlfinder","URLFinder","URL intelligence","Discovers URLs associated with a domain from public sources.","urlfinder","https://github.com/projectdiscovery/urlfinder","MIT","Official prebuilt Windows/Linux release","Official prebuilt Linux release","release"),
+        ("tlsx","tlsx","TLS intelligence","Collects TLS certificate and protocol metadata for a supplied host. Use only on authorized targets.","tlsx","https://github.com/projectdiscovery/tlsx","MIT","Official prebuilt Windows/Linux release","Official prebuilt Linux release","release"),
+        ("uncover","Uncover","Asset search","Searches supported public security search engines. Configure provider API keys in the upstream tool if required.","uncover","https://github.com/projectdiscovery/uncover","MIT","Official prebuilt Windows/Linux release","Official prebuilt Linux release","release"),
+        ("waybackurls","waybackurls","URL intelligence","Retrieves URLs known to the Internet Archive for a domain.","waybackurls","https://github.com/tomnomnom/waybackurls","MIT","No supported upstream binary release","No supported upstream binary release","manual"),
     ]
 }
 fn command_with_tool_path(program: &str) -> std::process::Command {
@@ -276,6 +275,9 @@ async fn install_prebuilt_release(tool_id:&str)->Result<Value,String>{
         "dnsx"=>("projectdiscovery/dnsx","dnsx"),
         "katana"=>("projectdiscovery/katana","katana"),
         "gau"=>("lc/gau","gau"),
+        "urlfinder"=>("projectdiscovery/urlfinder","urlfinder"),
+        "tlsx"=>("projectdiscovery/tlsx","tlsx"),
+        "uncover"=>("projectdiscovery/uncover","uncover"),
         _=>return Err("No prebuilt release is configured for this tool.".into()),
     };
     let os=if cfg!(target_os="windows"){"windows"}else if cfg!(target_os="linux"){"linux"}else{return Err("Prebuilt installation is currently supported on Windows and Linux.".into())};
@@ -320,73 +322,6 @@ async fn install_prebuilt_release(tool_id:&str)->Result<Value,String>{
     let _=std::fs::remove_dir_all(&extract_dir);
     Ok(serde_json::json!({"success":true,"stdout":format!("Installed official prebuilt binary from {repo} release asset {name} to {}",destination.display()),"stderr":"","duration_ms":0}))
 }
-#[derive(Serialize)]
-struct PrerequisiteStatus { id: &'static str, name: &'static str, available: bool, detail: &'static str }
-
-fn command_available(program:&str,args:&[&str])->bool{
-    command_with_tool_path(program).args(args).output().map(|o|o.status.success()).unwrap_or(false)
-}
-
-#[tauri::command]
-fn prerequisite_status()->Vec<PrerequisiteStatus>{
-    let windows=cfg!(target_os="windows");
-    let python=if windows{command_available("py",&["--version"])}else{command_available("python3",&["--version"])};
-    let pipx=command_available("pipx",&["--version"]);
-    vec![
-        PrerequisiteStatus{id:"python",name:"Python 3",available:python,detail:if windows{"Python launcher (py)"}else{"python3 runtime"}},
-        PrerequisiteStatus{id:"pipx",name:"pipx",available:pipx,detail:"Isolated Python application installer"}
-    ]
-}
-
-#[tauri::command]
-async fn install_prerequisite(prerequisite_id:String)->Result<Value,String>{
-    if !matches!(prerequisite_id.as_str(),"python"|"pipx"){return Err("Unknown prerequisite.".into());}
-    tokio::task::spawn_blocking(move||{
-        use std::{process::Stdio,time::{Duration,Instant},thread,io::Read};
-        let mut command:std::process::Command;
-        if cfg!(target_os="windows"){
-            if prerequisite_id=="python"{
-                command=std::process::Command::new("winget");
-                command.args(["install","--id","Python.Python.3.13","--exact","--silent","--accept-package-agreements","--accept-source-agreements"]);
-            }else{
-                if !command_available("py",&["--version"]){return Err("Install Python 3 first, then install pipx.".into());}
-                command=std::process::Command::new("py");
-                command.args(["-m","pip","install","--user","--only-binary=:all:","pipx"]);
-            }
-        }else if cfg!(target_os="linux"){
-            let manager=["apt-get","dnf","zypper","pacman"].into_iter().find(|p|command_available(p,&["--version"])).ok_or("No supported Linux package manager found (apt, dnf, zypper or pacman).")?;
-            command=std::process::Command::new("pkexec");
-            match manager{
-                "apt-get"=>{command.args(["apt-get","install","-y","python3","python3-pip","pipx"]);},
-                "dnf"=>{command.args(["dnf","install","-y","python3","python3-pip","pipx"]);},
-                "zypper"=>{command.args(["zypper","--non-interactive","install","python3","python3-pip","python3-pipx"]);},
-                "pacman"=>{command.args(["pacman","-S","--needed","--noconfirm","python","python-pipx"]);},
-                _=>return Err("Unsupported Linux package manager.".into())
-            }
-            if prerequisite_id=="python" && command_available("python3",&["--version"]){
-                return Ok(serde_json::json!({"success":true,"stdout":"Python 3 is already installed.","stderr":"","duration_ms":0}));
-            }
-        }else{return Err("In-app prerequisite installation supports Windows and Linux only.".into());}
-        let mut child=command_with_tool_path(command.get_program().to_string_lossy().as_ref())
-            .args(command.get_args()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn()
-            .map_err(|e|format!("Could not start prerequisite installer: {e}. On Windows install App Installer (winget); on Linux install pkexec/polkit."))?;
-        let stdout=child.stdout.take().ok_or("Could not capture installer output")?;
-        let stderr=child.stderr.take().ok_or("Could not capture installer errors")?;
-        let out_thread=thread::spawn(move||{let mut b=Vec::new();let _=stdout.take(200_000).read_to_end(&mut b);String::from_utf8_lossy(&b).to_string()});
-        let err_thread=thread::spawn(move||{let mut b=Vec::new();let _=stderr.take(200_000).read_to_end(&mut b);String::from_utf8_lossy(&b).to_string()});
-        let started=Instant::now();
-        let status=loop{
-            if let Some(s)=child.try_wait().map_err(|e|e.to_string())?{break s;}
-            if started.elapsed()>Duration::from_secs(600){let _=child.kill();let _=child.wait();return Err("Prerequisite installation exceeded ten minutes.".into());}
-            thread::sleep(Duration::from_millis(250));
-        };
-        let stdout=out_thread.join().unwrap_or_default();
-        let stderr=err_thread.join().unwrap_or_default();
-        if !status.success(){return Err(format!("Prerequisite installer exited with {:?}.\\n{}\\n{}",status.code(),stdout,stderr));}
-        Ok(serde_json::json!({"success":true,"stdout":stdout,"stderr":stderr,"duration_ms":started.elapsed().as_millis(),"note":"Restart ArchiveX if a newly installed executable is not detected."}))
-    }).await.map_err(|e|e.to_string())?
-}
-
 #[tauri::command]
 async fn install_osint_tool(tool_id: String) -> Result<Value,String> {
     if matches!(tool_id.as_str(),"subfinder"|"httpx"|"dnsx"|"katana"|"gau") {
@@ -436,7 +371,7 @@ async fn run_osint_tool(tool_id: String, input: String) -> Result<Value,String> 
             if !value.contains('@') || value.len()>254 || value.chars().any(char::is_whitespace) { return Err("Enter a valid email address.".into()); }
             ("holehe",vec![value.clone()])
         },
-        "theharvester" | "subfinder" | "dnsx" | "httpx" | "katana" | "gau" | "waybackurls" => {
+        "subfinder" | "dnsx" | "httpx" | "katana" | "gau" | "urlfinder" | "tlsx" | "uncover" | "waybackurls" => {
             let d=domain_name(&value)?;
             match tool_id.as_str() {
                 "theharvester" => ("theHarvester",vec!["-d".into(),d,"-b".into(),"all".into()]),
@@ -444,7 +379,10 @@ async fn run_osint_tool(tool_id: String, input: String) -> Result<Value,String> 
                 "dnsx" => ("dnsx",vec!["-d".into(),d,"-resp".into(),"-silent".into()]),
                 "httpx" => ("httpx",vec!["-u".into(),format!("https://{d}"),"-status-code".into(),"-title".into(),"-tech-detect".into(),"-silent".into()]),
                 "katana" => ("katana",vec!["-u".into(),format!("https://{d}"),"-silent".into(),"-d".into(),"2".into()]),
-                "gau" => ("gau",vec![d]),
+                "gau" => ("gau",vec![d.clone()]),
+                "urlfinder" => ("urlfinder",vec!["-d".into(),d.clone(),"-silent".into()]),
+                "tlsx" => ("tlsx",vec!["-u".into(),d.clone(),"-silent".into(),"-san".into(),"-cn".into()]),
+                "uncover" => ("uncover",vec!["-q".into(),d.clone()]),
                 "waybackurls" => ("waybackurls",vec![d]),
                 _ => return Err("Unsupported domain tool.".into()),
             }
@@ -478,7 +416,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             archive_lookup, domain_intel, ip_intel, username_search, hash_lookup,
             github_intel, case_list, case_create, case_add_finding, case_findings,
-            case_delete, plugin_list, plugin_run, osint_tool_status, prerequisite_status, install_prerequisite, install_osint_tool, run_osint_tool,
+            case_delete, plugin_list, plugin_run, osint_tool_status, install_osint_tool, run_osint_tool,
             start_local_api
         ])
         .run(tauri::generate_context!())
