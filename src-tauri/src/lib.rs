@@ -197,6 +197,82 @@ async fn local_domain(h:axum::http::HeaderMap,axum::extract::State(s):axum::extr
 async fn start_local_api()->Result<Value,String>{use std::sync::{Mutex,OnceLock};static API:OnceLock<Mutex<Option<Value>>>=OnceLock::new();let slot=API.get_or_init(||Mutex::new(None));if let Some(v)=slot.lock().map_err(|e|e.to_string())?.clone(){return Ok(v);}let token=uuid::Uuid::new_v4().to_string();let app=axum::Router::new().route("/api/v1/health",axum::routing::get(local_health)).route("/api/v1/domain",axum::routing::post(local_domain)).with_state(LocalApiState{token:token.clone()});let listener=tokio::net::TcpListener::bind("127.0.0.1:8765").await.map_err(|e|e.to_string())?;tokio::spawn(async move{let _=axum::serve(listener,app).await;});let v=serde_json::json!({"url":"http://127.0.0.1:8765","token":token});*slot.lock().map_err(|e|e.to_string())?=Some(v.clone());Ok(v)}
 
 
+
+#[derive(Serialize)]
+struct OsintToolInfo {
+    id: &'static str,
+    name: &'static str,
+    category: &'static str,
+    description: &'static str,
+    executable: &'static str,
+    project_url: &'static str,
+    license: &'static str,
+    install_windows: &'static str,
+    install_linux: &'static str,
+    available: bool,
+}
+fn osint_catalog() -> Vec<(&'static str,&'static str,&'static str,&'static str,&'static str,&'static str,&'static str,&'static str,&'static str)> {
+    vec![
+        ("sherlock","Sherlock","Username","Searches public websites for accounts matching an exact username.","sherlock","https://github.com/sherlock-project/sherlock","MIT","pipx install sherlock-project","pipx install sherlock-project"),
+        ("maigret","Maigret","Username","Broad username search with profile metadata and report output.","maigret","https://github.com/soxoj/maigret","MIT","pipx install maigret","pipx install maigret"),
+        ("holehe","Holehe","Email","Checks public registration signals for an email address; results are provider-dependent.","holehe","https://github.com/megadose/holehe","GPL-3.0","pipx install holehe","pipx install holehe"),
+        ("theharvester","theHarvester","Domain","Collects public emails, hosts and names from supported search sources.","theHarvester","https://github.com/laramies/theHarvester","GPL-2.0","pipx install theHarvester","pipx install theHarvester"),
+        ("subfinder","Subfinder","Domain","Passive subdomain discovery using configured public sources.","subfinder","https://github.com/projectdiscovery/subfinder","MIT","go install github.com/projectdiscovery/subfinder/v2/cmd/subfinder@latest","go install github.com/projectdiscovery/subfinder/v2/cmd/subfinder@latest"),
+        ("amass","OWASP Amass","Domain","Passive attack-surface and subdomain enumeration.","amass","https://github.com/owasp-amass/amass","License review required","See the official Amass installation guide","See the official Amass installation guide"),
+    ]
+}
+#[tauri::command]
+fn osint_tool_status() -> Vec<OsintToolInfo> {
+    osint_catalog().into_iter().map(|(id,name,category,description,executable,project_url,license,install_windows,install_linux)| {
+        let available = std::process::Command::new(executable).arg("--version").output().is_ok();
+        OsintToolInfo { id,name,category,description,executable,project_url,license,install_windows,install_linux,available }
+    }).collect()
+}
+#[tauri::command]
+async fn run_osint_tool(tool_id: String, input: String) -> Result<Value,String> {
+    let value=input.trim().to_string();
+    if value.is_empty() || value.len()>2048 { return Err("Enter a non-empty query (maximum 2048 characters).".into()); }
+    let (program,args)=match tool_id.as_str() {
+        "sherlock" | "maigret" => {
+            if value.len()>39 || !value.chars().all(|c|c.is_ascii_alphanumeric()||matches!(c,'_'|'-'|'.')) { return Err("Enter a valid username (letters, numbers, dots, underscores or hyphens; maximum 39 characters).".into()); }
+            if tool_id=="sherlock" { ("sherlock",vec!["--print-found".to_string(),value.clone()]) }
+            else { ("maigret",vec![value.clone(),"--timeout".into(),"15".into()]) }
+        },
+        "holehe" => {
+            if !value.contains('@') || value.len()>254 || value.chars().any(char::is_whitespace) { return Err("Enter a valid email address.".into()); }
+            ("holehe",vec![value.clone()])
+        },
+        "theharvester" | "subfinder" | "amass" => {
+            let d=domain_name(&value)?;
+            match tool_id.as_str() {
+                "theharvester" => ("theHarvester",vec!["-d".into(),d,"-b".into(),"all".into()]),
+                "subfinder" => ("subfinder",vec!["-d".into(),d,"-silent".into()]),
+                _ => ("amass",vec!["enum".into(),"-passive".into(),"-d".into(),d]),
+            }
+        },
+        _ => return Err("Unknown or unsupported OSINT tool.".into()),
+    };
+    let id=tool_id.clone();
+    tokio::task::spawn_blocking(move || {
+        use std::{io::Read, process::{Command,Stdio}, thread, time::{Duration,Instant}};
+        let mut child=Command::new(program).args(&args).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn()
+            .map_err(|e|format!("Could not start {program}: {e}. Install it first and ensure it is on PATH."))?;
+        let stdout=child.stdout.take().ok_or("Could not capture tool output")?;
+        let stderr=child.stderr.take().ok_or("Could not capture tool errors")?;
+        let out_thread=thread::spawn(move || { let mut b=Vec::new(); let _=stdout.take(1_000_000).read_to_end(&mut b); String::from_utf8_lossy(&b).to_string() });
+        let err_thread=thread::spawn(move || { let mut b=Vec::new(); let _=stderr.take(1_000_000).read_to_end(&mut b); String::from_utf8_lossy(&b).to_string() });
+        let started=Instant::now();
+        let status=loop {
+            if let Some(status)=child.try_wait().map_err(|e|e.to_string())? { break status; }
+            if started.elapsed()>Duration::from_secs(90) { let _=child.kill(); let _=child.wait(); return Err("Tool exceeded the 90-second execution limit.".into()); }
+            thread::sleep(Duration::from_millis(100));
+        };
+        let stdout=out_thread.join().unwrap_or_else(|_|"Output reader failed".into());
+        let stderr=err_thread.join().unwrap_or_else(|_|"Error reader failed".into());
+        Ok(serde_json::json!({"tool":id,"success":status.success(),"exit_code":status.code(),"stdout":stdout,"stderr":stderr,"duration_ms":started.elapsed().as_millis(),"output_truncated_at_bytes":1000000}))
+    }).await.map_err(|e|e.to_string())?
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
