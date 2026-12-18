@@ -244,12 +244,12 @@ fn osint_catalog() -> Vec<(&'static str,&'static str,&'static str,&'static str,&
         ("maigret","Maigret","Username","Username search with profile metadata and report output.","maigret","https://github.com/soxoj/maigret","MIT","pipx install maigret","pipx install maigret","pipx"),
         ("holehe","Holehe","Email","Checks public registration signals for an email address; provider-dependent.","holehe","https://github.com/megadose/holehe","GPL-3.0","pipx install holehe","pipx install holehe","pipx"),
         ("theharvester","theHarvester","Domain","Collects public emails, hosts and names from supported sources.","theHarvester","https://github.com/laramies/theHarvester","GPL-2.0","pipx install theHarvester","pipx install theHarvester","pipx"),
-        ("subfinder","Subfinder","Domain","Passive subdomain discovery using configured public sources.","subfinder","https://github.com/projectdiscovery/subfinder","MIT","go install github.com/projectdiscovery/subfinder/v2/cmd/subfinder@latest","go install github.com/projectdiscovery/subfinder/v2/cmd/subfinder@latest","go"),
-        ("httpx","ProjectDiscovery httpx","Web probe","Checks an explicitly supplied host for HTTP status, page title and detected technologies. Only use on authorized targets.","httpx","https://github.com/projectdiscovery/httpx","MIT","go install github.com/projectdiscovery/httpx/cmd/httpx@latest","go install github.com/projectdiscovery/httpx/cmd/httpx@latest","go"),
-        ("dnsx","dnsx","DNS","Resolves DNS records for a supplied domain using a fast DNS toolkit.","dnsx","https://github.com/projectdiscovery/dnsx","MIT","go install github.com/projectdiscovery/dnsx/cmd/dnsx@latest","go install github.com/projectdiscovery/dnsx/cmd/dnsx@latest","go"),
-        ("katana","Katana","Web crawler","Crawls a supplied website to depth two. Only use on sites you own or are authorized to assess.","katana","https://github.com/projectdiscovery/katana","MIT","go install github.com/projectdiscovery/katana/cmd/katana@latest","go install github.com/projectdiscovery/katana/cmd/katana@latest","go"),
-        ("gau","GetAllURLs (gau)","URLs","Collects known URLs for a domain from public sources.","gau","https://github.com/lc/gau","MIT","go install github.com/lc/gau/v2/cmd/gau@latest","go install github.com/lc/gau/v2/cmd/gau@latest","go"),
-        ("waybackurls","waybackurls","URLs","Retrieves URLs known to the Internet Archive for a domain.","waybackurls","https://github.com/tomnomnom/waybackurls","MIT","go install github.com/tomnomnom/waybackurls@latest","go install github.com/tomnomnom/waybackurls@latest","go"),
+        ("subfinder","Subfinder","Domain","Passive subdomain discovery using configured public sources.","subfinder","https://github.com/projectdiscovery/subfinder","MIT","Automatic: official prebuilt Windows/Linux release","Automatic: official prebuilt Linux release","release"),
+        ("httpx","ProjectDiscovery httpx","Web probe","Checks an explicitly supplied host for HTTP status, page title and detected technologies. Only use on authorized targets.","httpx","https://github.com/projectdiscovery/httpx","MIT","Automatic: official prebuilt Windows/Linux release","Automatic: official prebuilt Linux release","release"),
+        ("dnsx","dnsx","DNS","Resolves DNS records for a supplied domain using a fast DNS toolkit.","dnsx","https://github.com/projectdiscovery/dnsx","MIT","Automatic: official prebuilt Windows/Linux release","Automatic: official prebuilt Linux release","release"),
+        ("katana","Katana","Web crawler","Crawls a supplied website to depth two. Only use on sites you own or are authorized to assess.","katana","https://github.com/projectdiscovery/katana","MIT","Automatic: official prebuilt Windows/Linux release","Automatic: official prebuilt Linux release","release"),
+        ("gau","GetAllURLs (gau)","URLs","Collects known URLs for a domain from public sources.","gau","https://github.com/lc/gau","MIT","Automatic: official prebuilt Windows/Linux release","Automatic: official prebuilt Linux release","release"),
+        ("waybackurls","waybackurls","URLs","Retrieves URLs known to the Internet Archive for a domain.","waybackurls","https://github.com/tomnomnom/waybackurls","MIT","Install manually: upstream does not publish a supported binary release","Install manually: upstream does not publish a supported binary release","manual"),
     ]
 }
 fn command_with_tool_path(program: &str) -> std::process::Command {
@@ -269,13 +269,64 @@ fn osint_tool_status() -> Vec<OsintToolInfo> {
         OsintToolInfo { id,name,category,description,executable,project_url,license,install_windows,install_linux,install_method,available }
     }).collect()
 }
+async fn install_prebuilt_release(tool_id:&str)->Result<Value,String>{
+    let (repo,executable)=match tool_id {
+        "subfinder"=>("projectdiscovery/subfinder","subfinder"),
+        "httpx"=>("projectdiscovery/httpx","httpx"),
+        "dnsx"=>("projectdiscovery/dnsx","dnsx"),
+        "katana"=>("projectdiscovery/katana","katana"),
+        "gau"=>("lc/gau","gau"),
+        _=>return Err("No prebuilt release is configured for this tool.".into()),
+    };
+    let os=if cfg!(target_os="windows"){"windows"}else if cfg!(target_os="linux"){"linux"}else{return Err("Prebuilt installation is currently supported on Windows and Linux.".into())};
+    if !cfg!(target_arch="x86_64"){return Err("Prebuilt installer currently supports x86_64 only.".into());}
+    let client=http_client(90)?;
+    let release:Value=client.get(format!("https://api.github.com/repos/{repo}/releases/latest"))
+        .header("Accept","application/vnd.github+json").send().await.map_err(|e|format!("Could not retrieve official release metadata: {e}"))?
+        .error_for_status().map_err(|e|format!("Upstream release lookup failed: {e}"))?.json().await.map_err(|e|format!("Invalid release metadata: {e}"))?;
+    let assets=release.get("assets").and_then(Value::as_array).ok_or("Upstream release has no downloadable assets.")?;
+    let asset=assets.iter().find(|a|{
+        let n=a.get("name").and_then(Value::as_str).unwrap_or("").to_ascii_lowercase();
+        n.ends_with(".zip") && n.contains(os) && (n.contains("amd64")||n.contains("x86_64"))
+    }).ok_or_else(||format!("No official {os} x86_64 ZIP asset was published for {tool_id}."))?;
+    let name=asset.get("name").and_then(Value::as_str).unwrap_or("release.zip");
+    let url=asset.get("browser_download_url").and_then(Value::as_str).ok_or("Release asset has no download URL.")?;
+    let bytes=client.get(url).send().await.map_err(|e|e.to_string())?.error_for_status().map_err(|e|e.to_string())?.bytes().await.map_err(|e|e.to_string())?;
+    if bytes.len()>100_000_000{return Err("Release archive exceeds the 100 MB safety limit.".into());}
+    let mut archive_path=std::env::temp_dir();archive_path.push(format!("archivex-{tool_id}-release.zip"));
+    std::fs::write(&archive_path,&bytes).map_err(|e|format!("Could not save temporary release archive: {e}"))?;
+    let mut extract_dir=std::env::temp_dir();extract_dir.push(format!("archivex-{tool_id}-extract"));
+    let _=std::fs::remove_dir_all(&extract_dir);std::fs::create_dir_all(&extract_dir).map_err(|e|e.to_string())?;
+    let extraction=if cfg!(target_os="windows"){
+        std::process::Command::new("powershell").args(["-NoProfile","-NonInteractive","-Command","Expand-Archive -LiteralPath $args[0] -DestinationPath $args[1] -Force"]).arg(&archive_path).arg(&extract_dir).status()
+    }else{
+        std::process::Command::new("unzip").arg("-q").arg("-o").arg(&archive_path).arg("-d").arg(&extract_dir).status()
+    }.map_err(|e|format!("Could not extract official release archive: {e}. Ensure the system ZIP utility is installed."))?;
+    let _=std::fs::remove_file(&archive_path);
+    if !extraction.success(){let _=std::fs::remove_dir_all(&extract_dir);return Err("Could not extract the official release archive.".into());}
+    fn find_binary(dir:&std::path::Path,wanted:&str)->Option<PathBuf>{
+        for entry in std::fs::read_dir(dir).ok()?{let path=entry.ok()?.path();if path.is_dir(){if let Some(found)=find_binary(&path,wanted){return Some(found);}}else if path.file_name().and_then(|x|x.to_str()).map(|x|x.eq_ignore_ascii_case(wanted)).unwrap_or(false){return Some(path);}}
+        None
+    }
+    let filename=if cfg!(target_os="windows"){format!("{executable}.exe")}else{executable.to_string()};
+    let binary=find_binary(&extract_dir,&filename).ok_or_else(||format!("The official archive {name} did not contain {filename}."))?;
+    let home=std::env::var_os("USERPROFILE").or_else(||std::env::var_os("HOME")).ok_or("Could not determine the user home directory.")?;
+    let mut bin_dir=PathBuf::from(home);bin_dir.push(".local");bin_dir.push("bin");std::fs::create_dir_all(&bin_dir).map_err(|e|e.to_string())?;
+    let destination=bin_dir.join(&filename);std::fs::copy(&binary,&destination).map_err(|e|format!("Could not install executable: {e}"))?;
+    #[cfg(unix)] { use std::os::unix::fs::PermissionsExt;let mut p=std::fs::metadata(&destination).map_err(|e|e.to_string())?.permissions();p.set_mode(0o755);std::fs::set_permissions(&destination,p).map_err(|e|e.to_string())?; }
+    let _=std::fs::remove_dir_all(&extract_dir);
+    Ok(serde_json::json!({"success":true,"stdout":format!("Installed official prebuilt binary from {repo} release asset {name} to {}",destination.display()),"stderr":"","duration_ms":0}))
+}
 #[tauri::command]
 async fn install_osint_tool(tool_id: String) -> Result<Value,String> {
+    if matches!(tool_id.as_str(),"subfinder"|"httpx"|"dnsx"|"katana"|"gau") {
+        return install_prebuilt_release(&tool_id).await;
+    }
     let (program,args):(String,Vec<String>) = match tool_id.as_str() {
-        "sherlock" => ("pipx".into(),vec!["install".into(),"sherlock-project".into()]),
-        "maigret" => ("pipx".into(),vec!["install".into(),"maigret".into()]),
-        "holehe" => ("pipx".into(),vec!["install".into(),"holehe".into()]),
-        "theharvester" => ("pipx".into(),vec!["install".into(),"theHarvester".into()]),
+        "sherlock" => ("pipx".into(),vec!["install".into(),"--pip-args=--only-binary=:all:".into(),"sherlock-project".into()]),
+        "maigret" => ("pipx".into(),vec!["install".into(),"--pip-args=--only-binary=:all:".into(),"maigret".into()]),
+        "holehe" => ("pipx".into(),vec!["install".into(),"--pip-args=--only-binary=:all:".into(),"holehe".into()]),
+        "theharvester" => ("pipx".into(),vec!["install".into(),"--pip-args=--only-binary=:all:".into(),"theHarvester".into()]),
         "subfinder" => ("go".into(),vec!["install".into(),"github.com/projectdiscovery/subfinder/v2/cmd/subfinder@latest".into()]),
         "httpx" => ("go".into(),vec!["install".into(),"github.com/projectdiscovery/httpx/cmd/httpx@latest".into()]),
         "dnsx" => ("go".into(),vec!["install".into(),"github.com/projectdiscovery/dnsx/cmd/dnsx@latest".into()]),
