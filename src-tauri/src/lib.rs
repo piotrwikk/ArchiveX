@@ -1,11 +1,8 @@
-use reqwest::header::{HeaderMap, HeaderValue, USER_AGENT};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use sha1::{Digest, Sha1};
 use std::{time::Duration, net::IpAddr, path::PathBuf};
 use tauri::{AppHandle, Manager};
 use url::Url;
-use zeroize::Zeroize;
 
 #[derive(Serialize)]
 struct ArchiveResponse { availability: Value, snapshots: Vec<Value> }
@@ -42,130 +39,6 @@ async fn archive_lookup(input: String) -> Result<ArchiveResponse, String> {
     Ok(ArchiveResponse { availability, snapshots })
 }
 
-#[tauri::command]
-async fn check_password_exposure(mut password: String) -> Result<Value, String> {
-    if password.is_empty() || password.len() > 1024 { password.zeroize(); return Err("Enter a password between 1 and 1024 bytes.".into()); }
-    let digest = hex::encode_upper(Sha1::digest(password.as_bytes()));
-    let (prefix, suffix) = digest.split_at(5);
-    password.zeroize();
-    let client = reqwest::Client::builder().timeout(Duration::from_secs(20)).user_agent("ArchiveX/0.1.0").build().map_err(|e| e.to_string())?;
-    let response = client.get(format!("https://api.pwnedpasswords.com/range/{prefix}")).header("Add-Padding","true").send().await.map_err(|e| format!("Pwned Passwords request failed: {e}"))?;
-    if !response.status().is_success() { return Err(format!("Pwned Passwords returned HTTP {}",response.status())); }
-    let body = response.text().await.map_err(|e| e.to_string())?;
-    let count = body.lines().find_map(|line| { let (s,n)=line.split_once(':')?; if s.eq_ignore_ascii_case(suffix) { n.trim().parse::<u64>().ok() } else { None } }).unwrap_or(0);
-    Ok(serde_json::json!({"count":count}))
-}
-
-fn encode_component(s:&str)->String { s.bytes().map(|b| if b.is_ascii_alphanumeric() || b"-_.@".contains(&b) { (b as char).to_string() } else { format!("%{b:02X}") }).collect() }
-
-#[tauri::command]
-async fn email_breach_lookup(email:String, api_key:String)->Result<Vec<Value>,String> {
-    if !email.contains('@') || email.len()>320 { return Err("Enter a valid email address.".into()); }
-    if api_key.trim().is_empty() { return Err("A Have I Been Pwned API key is required.".into()); }
-    let mut headers=HeaderMap::new();
-    headers.insert("hibp-api-key",HeaderValue::from_str(api_key.trim()).map_err(|_|"Invalid API key characters.")?);
-    headers.insert(USER_AGENT,HeaderValue::from_static("ArchiveX/0.1.0"));
-    let client=reqwest::Client::builder().default_headers(headers).timeout(Duration::from_secs(20)).build().map_err(|e|e.to_string())?;
-    let url=format!("https://haveibeenpwned.com/api/v3/breachedaccount/{}?truncateResponse=false",encode_component(&email));
-    let response=client.get(url).send().await.map_err(|e|format!("Have I Been Pwned request failed: {e}"))?;
-    if response.status()==reqwest::StatusCode::NOT_FOUND { return Ok(Vec::new()); }
-    if response.status()==reqwest::StatusCode::UNAUTHORIZED { return Err("The API key was rejected. Check your key.".into()); }
-    if response.status()==reqwest::StatusCode::TOO_MANY_REQUESTS { return Err("Provider rate limit reached. Try again later.".into()); }
-    if !response.status().is_success() { return Err(format!("Have I Been Pwned returned HTTP {}",response.status())); }
-    response.json::<Vec<Value>>().await.map_err(|e|format!("Could not read breach response: {e}"))
-}
-
-
-#[derive(Serialize)]
-struct OsintToolInfo {
-    id: &'static str,
-    name: &'static str,
-    category: &'static str,
-    description: &'static str,
-    executable: &'static str,
-    project_url: &'static str,
-    license: &'static str,
-    install_windows: &'static str,
-    install_linux: &'static str,
-    available: bool,
-}
-fn osint_catalog() -> Vec<(&'static str,&'static str,&'static str,&'static str,&'static str,&'static str,&'static str,&'static str,&'static str)> {
-    vec![
-        ("sherlock","Sherlock","Username","Searches public websites for accounts matching an exact username.","sherlock","https://github.com/sherlock-project/sherlock","MIT","pipx install sherlock-project","pipx install sherlock-project"),
-        ("maigret","Maigret","Username","Broad username search with profile metadata and report output.","maigret","https://github.com/soxoj/maigret","MIT","pipx install maigret","pipx install maigret"),
-        ("holehe","Holehe","Email","Checks public registration signals for an email address; results are provider-dependent.","holehe","https://github.com/megadose/holehe","GPL-3.0","pipx install holehe","pipx install holehe"),
-        ("theharvester","theHarvester","Domain","Collects public emails, hosts and names from supported search sources.","theHarvester","https://github.com/laramies/theHarvester","GPL-2.0","pipx install theHarvester","pipx install theHarvester"),
-        ("subfinder","Subfinder","Domain","Passive subdomain discovery using configured public sources.","subfinder","https://github.com/projectdiscovery/subfinder","MIT","go install github.com/projectdiscovery/subfinder/v2/cmd/subfinder@latest","go install github.com/projectdiscovery/subfinder/v2/cmd/subfinder@latest"),
-        ("amass","OWASP Amass","Domain","Passive attack-surface and subdomain enumeration.","amass","https://github.com/owasp-amass/amass","License review required","See the official Amass installation guide","See the official Amass installation guide"),
-    ]
-}
-#[tauri::command]
-fn osint_tool_status() -> Vec<OsintToolInfo> {
-    osint_catalog().into_iter().map(|(id,name,category,description,executable,project_url,license,install_windows,install_linux)| {
-        let available = std::process::Command::new(executable).arg("--version").output().is_ok();
-        OsintToolInfo { id,name,category,description,executable,project_url,license,install_windows,install_linux,available }
-    }).collect()
-}
-fn read_limited<R: std::io::Read>(reader: R) -> String {
-    let mut bytes=Vec::new();
-    let _=reader.take(1_000_000).read_to_end(&mut bytes);
-    String::from_utf8_lossy(&bytes).to_string()
-}
-#[tauri::command]
-async fn run_osint_tool(tool_id: String, input: String) -> Result<Value,String> {
-    let value=input.trim().to_string();
-    if value.is_empty() || value.len()>2048 { return Err("Enter a non-empty query (maximum 2048 characters).".into()); }
-    let (program,args)=match tool_id.as_str() {
-        "sherlock" | "maigret" => {
-            if value.len()>39 || !value.chars().all(|c|c.is_ascii_alphanumeric()||matches!(c,'_'|'-'|'.')) { return Err("Enter a valid username (letters, numbers, dots, underscores or hyphens; maximum 39 characters).".into()); }
-            if tool_id=="sherlock" { ("sherlock",vec!["--print-found".to_string(),value.clone()]) }
-            else { ("maigret",vec![value.clone(),"--timeout".into(),"15".into()]) }
-        },
-        "holehe" => {
-            if !value.contains('@') || value.len()>254 || value.chars().any(char::is_whitespace) { return Err("Enter a valid email address.".into()); }
-            ("holehe",vec![value.clone()])
-        },
-        "theharvester" | "subfinder" | "amass" => {
-            let d=domain_name(&value)?;
-            match tool_id.as_str() {
-                "theharvester" => ("theHarvester",vec!["-d".into(),d,"-b".into(),"all".into()]),
-                "subfinder" => ("subfinder",vec!["-d".into(),d,"-silent".into()]),
-                _ => ("amass",vec!["enum".into(),"-passive".into(),"-d".into(),d]),
-            }
-        },
-        _ => return Err("Unknown or unsupported OSINT tool.".into()),
-    };
-    let id=tool_id.clone();
-    tokio::task::spawn_blocking(move || {
-        use std::{io::Read, process::{Command,Stdio}, thread, time::{Duration,Instant}};
-        let mut child=Command::new(program).args(&args).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn()
-            .map_err(|e|format!("Could not start {program}: {e}. Install it first and ensure it is on PATH."))?;
-        let stdout=child.stdout.take().ok_or("Could not capture tool output")?;
-        let stderr=child.stderr.take().ok_or("Could not capture tool errors")?;
-        let out_thread=thread::spawn(move || { let mut b=Vec::new(); let _=stdout.take(1_000_000).read_to_end(&mut b); String::from_utf8_lossy(&b).to_string() });
-        let err_thread=thread::spawn(move || { let mut b=Vec::new(); let _=stderr.take(1_000_000).read_to_end(&mut b); String::from_utf8_lossy(&b).to_string() });
-        let started=Instant::now();
-        let status=loop {
-            if let Some(status)=child.try_wait().map_err(|e|e.to_string())? { break status; }
-            if started.elapsed()>Duration::from_secs(90) { let _=child.kill(); let _=child.wait(); return Err("Tool exceeded the 90-second execution limit.".into()); }
-            thread::sleep(Duration::from_millis(100));
-        };
-        let stdout=out_thread.join().unwrap_or_else(|_|"Output reader failed".into());
-        let stderr=err_thread.join().unwrap_or_else(|_|"Error reader failed".into());
-        Ok(serde_json::json!({"tool":id,"success":status.success(),"exit_code":status.code(),"stdout":stdout,"stderr":stderr,"duration_ms":started.elapsed().as_millis(),"output_truncated_at_bytes":1000000}))
-    }).await.map_err(|e|e.to_string())?
-}
-
-#[cfg_attr(mobile, tauri::mobile_entry_point)]
-pub fn run() {
-    tauri::Builder::default().invoke_handler(tauri::generate_handler![archive_lookup,check_password_exposure,email_breach_lookup,domain_intel,ip_intel,username_search,hash_lookup,url_inspect,github_intel,case_list,case_create,case_add_finding,case_findings,case_delete,plugin_list,plugin_run,osint_tool_status,run_osint_tool,start_local_api]).run(tauri::generate_context!()).expect("error while running ArchiveX");
-}
-
-
-fn http_client(seconds:u64)->Result<reqwest::Client,String>{reqwest::Client::builder().timeout(Duration::from_secs(seconds)).user_agent("ArchiveX/0.3.0").build().map_err(|e|e.to_string())}
-fn private_ip(ip:IpAddr)->bool{match ip{IpAddr::V4(v)=>v.is_private()||v.is_loopback()||v.is_link_local()||v.is_unspecified()||v.is_broadcast()||v.is_multicast(),IpAddr::V6(v)=>v.is_loopback()||v.is_unspecified()||v.is_unique_local()||v.is_unicast_link_local()||v.is_multicast()}}
-fn domain_name(input:&str)->Result<String,String>{let p=Url::parse(&format!("https://{}",input.trim().trim_end_matches('.'))).map_err(|_|"Invalid domain name.")?;let h=p.host_str().ok_or("Missing hostname")?.to_lowercase();if h.parse::<IpAddr>().is_ok()||h=="localhost"||h.ends_with(".local")||!h.contains('.')||h.len()>253{return Err("Enter a public DNS domain name.".into());}if h.chars().any(|c|!(c.is_ascii_alphanumeric()||c=='.'||c=='-')){return Err("Invalid domain characters.".into());}Ok(h)}
-async fn dns_query(domain:&str,kind:&str)->Value{let c=match http_client(12){Ok(c)=>c,Err(e)=>return serde_json::json!({"error":e})};let u=match Url::parse_with_params("https://cloudflare-dns.com/dns-query",&[("name",domain),("type",kind)]){Ok(u)=>u,Err(e)=>return serde_json::json!({"error":e.to_string()})};match c.get(u).header("accept","application/dns-json").send().await{Ok(r)if r.status().is_success()=>r.json::<Value>().await.unwrap_or(Value::Null),Ok(r)=>serde_json::json!({"error":format!("HTTP {}",r.status())}),Err(e)=>serde_json::json!({"error":e.to_string()})}}
 #[tauri::command]
 async fn domain_intel(input:String)->Result<Value,String>{
     let d=domain_name(&input)?;
@@ -261,40 +134,6 @@ async fn username_search(username:String)->Result<Vec<UsernameResult>,String>{
 #[tauri::command]
 async fn hash_lookup(input:String)->Result<Value,String>{let h=input.trim().to_ascii_lowercase();if h.len()!=64||!h.chars().all(|c|c.is_ascii_hexdigit()){return Err("Enter a 64-character SHA-256 hash.".into());}let c=http_client(15)?;let r=c.get(format!("https://hashlookup.circl.lu/lookup/sha256/{h}")).send().await.map_err(|e|e.to_string())?;if r.status()==reqwest::StatusCode::NOT_FOUND{return Ok(serde_json::json!({"found":false,"hash":h}));}if !r.status().is_success(){return Err(format!("Hashlookup HTTP {}",r.status()));}Ok(serde_json::json!({"found":true,"hash":h,"record":r.json::<Value>().await.map_err(|e|e.to_string())?}))}
 
-#[tauri::command]
-async fn url_inspect(input:String)->Result<Value,String>{
-    let normalized=safe_url(&input)?;
-    let parsed=Url::parse(&normalized).map_err(|e|e.to_string())?;
-    if !parsed.username().is_empty() || parsed.password().is_some(){return Err("URLs containing embedded credentials are not allowed.".into());}
-    let host=parsed.host_str().ok_or("Missing hostname")?.to_string();
-    let port=parsed.port_or_known_default().ok_or("Unknown destination port")?;
-    let resolved=tokio::net::lookup_host((host.as_str(),port)).await.map_err(|_|"Website hostname could not be resolved.")?;
-    if resolved.into_iter().any(|addr|private_ip(addr.ip())){return Err("The website hostname resolves to a private or reserved address.".into());}
-    let client=reqwest::Client::builder().timeout(Duration::from_secs(18)).redirect(reqwest::redirect::Policy::none()).user_agent("ArchiveX/0.3.0").build().map_err(|e|e.to_string())?;
-    let response=client.get(&normalized).send().await.map_err(|e|format!("Website request failed: {e}"))?;
-    let status=response.status();
-    let headers=response.headers().clone();
-    let get=|name:&str|headers.get(name).and_then(|v|v.to_str().ok()).map(str::to_string);
-    let security=serde_json::json!({
-        "strict_transport_security":get("strict-transport-security"),
-        "content_security_policy":get("content-security-policy"),
-        "x_content_type_options":get("x-content-type-options"),
-        "x_frame_options":get("x-frame-options"),
-        "referrer_policy":get("referrer-policy"),
-        "permissions_policy":get("permissions-policy")
-    });
-    let missing:Vec<&str>=["strict-transport-security","content-security-policy","x-content-type-options","x-frame-options","referrer-policy"].into_iter().filter(|h|headers.get(*h).is_none()).collect();
-    Ok(serde_json::json!({
-        "requested_url":normalized,"host":host,"http_status":status.as_u16(),
-        "status_text":status.canonical_reason().unwrap_or("Unknown"),
-        "https":parsed.scheme()=="https","redirect_location":get("location"),
-        "redirect_not_followed":status.is_redirection(),
-        "content_type":get("content-type"),"content_length":get("content-length"),
-        "server_header":get("server"),"security_headers":security,
-        "missing_common_security_headers":missing,
-        "note":"Header presence is not a full security assessment. This check does not crawl paths or test vulnerabilities."
-    }))
-}
 #[tauri::command]
 async fn github_intel(username:String)->Result<Value,String>{
     let u=username.trim();
