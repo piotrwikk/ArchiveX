@@ -101,7 +101,7 @@ async function renderOsintTools(){
  view.innerHTML='<div class="intro"><label>OPEN-SOURCE TOOL ADAPTERS</label><h2>External intelligence engines</h2><p>Run established open-source OSINT projects from one workspace. Tools run locally as separate processes; install only the tools you need. Their original authors and licences remain separate from ArchiveX.</p></div><div class="tool-toolbar"><button id="refresh-osint">CHECK INSTALLATIONS</button><span>90-second execution limit · 1 MB output cap</span></div><div id="osint-list" class="tool-grid">Checking installed tools…</div>';
  const list=document.querySelector<HTMLElement>("#osint-list")!;
  const load=async()=>{
-  const tools=await invoke<{id:string,name:string,category:string,description:string,executable:string,install_windows:string,install_linux:string,available:boolean}[]>("osint_tool_status");
+  const tools=await invoke<{id:string,name:string,category:string,description:string,executable:string,project_url:string,license:string,install_windows:string,install_linux:string,available:boolean}[]>("osint_tool_status");
   list.replaceChildren();
   for(const tool of tools){
    const card=document.createElement("article");card.className="tool-card";
@@ -109,7 +109,7 @@ async function renderOsintTools(){
    const titleEl=document.createElement("b");titleEl.textContent=tool.name;
    const state=document.createElement("span");state.className=tool.available?"tool-ready":"tool-missing";state.textContent=tool.available?"INSTALLED":"NOT INSTALLED";
    top.append(titleEl,state);
-   const desc=document.createElement("p");desc.textContent=tool.category+" · "+tool.description;
+   const desc=document.createElement("p");desc.textContent=tool.category+" · "+tool.description;\n   const source=document.createElement("a");source.href=tool.project_url;source.target="_blank";source.rel="noreferrer";source.textContent="UPSTREAM SOURCE ↗ · "+tool.license;source.className="tool-source";
    const form=document.createElement("form");form.className="tool-run";
    const input=document.createElement("input");input.required=true;input.placeholder=tool.category==="Username"?"username":tool.category==="Email"?"name@example.com":"example.com";
    const button=document.createElement("button");button.textContent="RUN TOOL";button.disabled=!tool.available;
@@ -123,7 +123,7 @@ async function renderOsintTools(){
      if(activeCaseId!==null)await invoke("case_add_finding",{caseId:activeCaseId,kind:tool.name,title:tool.name+" — "+input.value.trim(),detail:output.textContent,sourceUrl:null});
     }catch(err){output.textContent=String(err);}finally{button.disabled=false;button.textContent="RUN TOOL";}
    });
-   card.append(top,desc,form,install,output);list.append(card);
+   card.append(top,desc,source,form,install,output);list.append(card);
   }
  };
  document.querySelector("#refresh-osint")!.addEventListener("click",()=>void load());await load();
