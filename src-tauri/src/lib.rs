@@ -244,7 +244,6 @@ fn osint_catalog() -> Vec<(&'static str,&'static str,&'static str,&'static str,&
         ("httpx","ProjectDiscovery httpx","Web metadata","Collects HTTP status, title and technology metadata for a supplied host. Use only on authorized targets.","httpx","https://github.com/projectdiscovery/httpx","MIT","Official prebuilt Windows/Linux release","Official prebuilt Linux release","release"),
         ("dnsx","dnsx","DNS","Resolves DNS records for a supplied domain using a fast DNS toolkit.","dnsx","https://github.com/projectdiscovery/dnsx","MIT","Official prebuilt Windows/Linux release","Official prebuilt Linux release","release"),
         ("katana","Katana","Web crawling","Crawls a supplied website to depth two. Use only on sites you own or are authorized to assess.","katana","https://github.com/projectdiscovery/katana","MIT","Official prebuilt Windows/Linux release","Official prebuilt Linux release","release"),
-        ("gau","GetAllURLs (gau)","URL intelligence","Collects known URLs for a domain from public sources.","gau","https://github.com/lc/gau","MIT","Official prebuilt Windows release","Official prebuilt Linux release","release"),
         ("urlfinder","URLFinder","URL intelligence","Discovers URLs associated with a domain from public sources.","urlfinder","https://github.com/projectdiscovery/urlfinder","MIT","Official prebuilt Windows/Linux release","Official prebuilt Linux release","release"),
         ("tlsx","tlsx","TLS intelligence","Collects TLS certificate and protocol metadata for a supplied host. Use only on authorized targets.","tlsx","https://github.com/projectdiscovery/tlsx","MIT","Official prebuilt Windows/Linux release","Official prebuilt Linux release","release"),
         ("uncover","Uncover","Asset search","Searches supported public security search engines. Configure provider API keys in the upstream tool if required.","uncover","https://github.com/projectdiscovery/uncover","MIT","Official prebuilt Windows/Linux release","Official prebuilt Linux release","release"),
@@ -274,7 +273,6 @@ async fn install_prebuilt_release(tool_id:&str)->Result<Value,String>{
         "httpx"=>("projectdiscovery/httpx","httpx"),
         "dnsx"=>("projectdiscovery/dnsx","dnsx"),
         "katana"=>("projectdiscovery/katana","katana"),
-        "gau"=>("lc/gau","gau"),
         "urlfinder"=>("projectdiscovery/urlfinder","urlfinder"),
         "tlsx"=>("projectdiscovery/tlsx","tlsx"),
         "uncover"=>("projectdiscovery/uncover","uncover"),
@@ -289,7 +287,6 @@ async fn install_prebuilt_release(tool_id:&str)->Result<Value,String>{
     let assets=release.get("assets").and_then(Value::as_array).ok_or("Upstream release has no downloadable assets.")?;
     let asset=assets.iter().find(|a|{
         let n=a.get("name").and_then(Value::as_str).unwrap_or("").to_ascii_lowercase();
-        let archive_ok=if tool_id=="gau" && os=="linux"{n.ends_with(".tar.gz")}else{n.ends_with(".zip")};
         archive_ok && n.contains(os) && (n.contains("amd64")||n.contains("x86_64"))
     }).ok_or_else(||format!("No official {os} x86_64 ZIP asset was published for {tool_id}."))?;
     let name=asset.get("name").and_then(Value::as_str).unwrap_or("release.zip");
@@ -324,7 +321,6 @@ async fn install_prebuilt_release(tool_id:&str)->Result<Value,String>{
 }
 #[tauri::command]
 async fn install_osint_tool(tool_id: String) -> Result<Value,String> {
-    if matches!(tool_id.as_str(),"subfinder"|"httpx"|"dnsx"|"katana"|"gau"|"urlfinder"|"tlsx"|"uncover") {
         return install_prebuilt_release(&tool_id).await;
     }
     Err("No supported official prebuilt release is configured for this tool. ArchiveX does not install package managers or build source code.".into())
@@ -339,7 +335,6 @@ async fn run_osint_tool(tool_id: String, input: String) -> Result<Value,String> 
         "dnsx" => ("dnsx",vec!["-d".into(),d,"-resp".into(),"-silent".into()]),
         "httpx" => ("httpx",vec!["-u".into(),format!("https://{d}"),"-status-code".into(),"-title".into(),"-tech-detect".into(),"-silent".into()]),
         "katana" => ("katana",vec!["-u".into(),format!("https://{d}"),"-silent".into(),"-d".into(),"2".into()]),
-        "gau" => ("gau",vec![d.clone()]),
         "urlfinder" => ("urlfinder",vec!["-d".into(),d.clone(),"-silent".into()]),
         "tlsx" => ("tlsx",vec!["-u".into(),d.clone(),"-silent".into(),"-san".into(),"-cn".into()]),
         "uncover" => ("uncover",vec!["-q".into(),d.clone()]),
