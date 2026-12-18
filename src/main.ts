@@ -97,39 +97,65 @@ async function renderPlugins(){
 async function renderOsintTools(){
  document.querySelectorAll<HTMLButtonElement>("nav button").forEach(b=>b.classList.toggle("active",b.dataset.tab==="osint"));
  title.textContent="GitHub Tools";
- view.innerHTML='<div class="intro"><label>GITHUB / OPEN-SOURCE TOOL MANAGER</label><h2>Install and run GitHub tools</h2><p>Install supported tools directly from their upstream Go or Python package sources, check availability, and run them locally. Some tools require Go or pipx to be installed first.</p></div><div class="tool-toolbar"><button id="refresh-osint">CHECK INSTALLATIONS</button><span>90-second execution limit · 1 MB output cap</span></div><div id="osint-list" class="tool-grid">Checking installed tools…</div>';
+ view.innerHTML='<div class="intro"><label>GITHUB / OPEN-SOURCE TOOL MANAGER</label><h2>Install and run GitHub tools</h2><p>Install supported tools from their published packages, check availability, and run them locally. Some tools require Go or pipx to be installed first.</p></div><div class="tool-toolbar"><button id="refresh-osint" type="button">CHECK INSTALLATIONS</button><span>90-second execution limit · 1 MB output cap</span></div><div id="osint-list" class="tool-grid">Checking installed tools…</div>';
  const list=document.querySelector<HTMLElement>("#osint-list")!;
+ const refreshButton=document.querySelector<HTMLButtonElement>("#refresh-osint")!;
+ let loading=false;
  const load=async()=>{
-  const tools=await invoke<{id:string,name:string,category:string,description:string,executable:string,project_url:string,license:string,install_windows:string,install_linux:string,install_method:string,available:boolean}[]>("osint_tool_status");
-  list.replaceChildren();
-  for(const tool of tools){
-   const card=document.createElement("article");card.className="tool-card";
-   const top=document.createElement("div");top.className="tool-top";
-   const titleEl=document.createElement("b");titleEl.textContent=tool.name;
-   const state=document.createElement("span");state.className=tool.available?"tool-ready":"tool-missing";state.textContent=tool.available?"INSTALLED":"NOT INSTALLED";
-   top.append(titleEl,state);
-   const desc=document.createElement("p");desc.textContent=tool.category+" · "+tool.description;
-   const source=document.createElement("a");source.href=tool.project_url;source.target="_blank";source.rel="noreferrer";source.textContent="UPSTREAM SOURCE ↗ · "+tool.license;source.className="tool-source";
-   const installButton=document.createElement("button");installButton.type="button";installButton.textContent=tool.available?"REINSTALL / UPDATE":"INSTALL TOOL";installButton.disabled=tool.install_method==="manual";installButton.addEventListener("click",async()=>{installButton.disabled=true;installButton.textContent="INSTALLING…";output.textContent="Installing from the upstream project. This can take several minutes.";try{const result=await invoke<{success:boolean,stdout:string,stderr:string}>("install_osint_tool",{toolId:tool.id});output.textContent=(result.stdout||"Installation completed.")+(result.stderr?"\\n\\n"+result.stderr:"");await load();}catch(err){output.textContent=String(err);installButton.disabled=false;installButton.textContent="RETRY INSTALL";}});
-   const form=document.createElement("form");form.className="tool-run";
-   const input=document.createElement("input");input.required=true;input.placeholder=tool.category==="Username"?"username":tool.category==="Email"?"name@example.com":"example.com";
-   const button=document.createElement("button");button.textContent="RUN TOOL";button.disabled=!tool.available;
-   form.append(input,button);
-   const install=document.createElement("details");const summary=document.createElement("summary");summary.textContent="Installation instructions";const win=document.createElement("pre");win.textContent="Windows (PowerShell): "+tool.install_windows;const linux=document.createElement("pre");linux.textContent="Linux (terminal): "+tool.install_linux;install.append(summary,win,linux);
-   const output=document.createElement("pre");output.className="tool-output";output.textContent=tool.available?"Ready.":"Install the tool and ensure its executable is available on PATH, then refresh.";
-   form.addEventListener("submit",async e=>{
-    e.preventDefault();button.disabled=true;button.textContent="RUNNING…";output.textContent="Executing locally. This may take up to 90 seconds.";
-    try{const result=await invoke<{success:boolean,exit_code:number|null,stdout:string,stderr:string,duration_ms:number}>("run_osint_tool",{toolId:tool.id,input:input.value.trim()});
-     output.textContent="Exit: "+result.exit_code+" · "+result.duration_ms+" ms\n\n"+(result.stdout||"No standard output.")+(result.stderr?"\n\nSTDERR\n"+result.stderr:"");
-     if(activeCaseId!==null)await invoke("case_add_finding",{caseId:activeCaseId,kind:tool.name,title:tool.name+" — "+input.value.trim(),detail:output.textContent,sourceUrl:null});
-    }catch(err){output.textContent=String(err);}finally{button.disabled=false;button.textContent="RUN TOOL";}
-   });
-   card.append(top,desc,source,installButton,form,install,output);list.append(card);
-  }
+  if(loading)return;
+  loading=true;refreshButton.disabled=true;refreshButton.textContent="CHECKING…";
+  try{
+   const tools=await invoke<{id:string,name:string,category:string,description:string,executable:string,project_url:string,license:string,install_windows:string,install_linux:string,install_method:string,available:boolean}[]>("osint_tool_status");
+   list.replaceChildren();
+   for(const tool of tools){
+    const card=document.createElement("article");card.className="tool-card";
+    const top=document.createElement("div");top.className="tool-top";
+    const titleEl=document.createElement("b");titleEl.textContent=tool.name;
+    const state=document.createElement("span");state.className=tool.available?"tool-ready":"tool-missing";state.textContent=tool.available?"INSTALLED":"NOT INSTALLED";
+    top.append(titleEl,state);
+    const desc=document.createElement("p");desc.textContent=tool.category+" · "+tool.description;
+    const source=document.createElement("a");source.href=tool.project_url;source.target="_blank";source.rel="noreferrer";source.textContent="UPSTREAM PROJECT · "+tool.license;source.className="tool-source";
+    const output=document.createElement("pre");output.className="tool-output";output.setAttribute("aria-live","polite");output.textContent=tool.available?"Ready.":"Not installed.";
+    const installButton=document.createElement("button");installButton.type="button";installButton.className="tool-install";installButton.textContent=tool.available?"REINSTALL / UPDATE":"INSTALL TOOL";installButton.disabled=tool.install_method==="manual";
+    const form=document.createElement("form");form.className="tool-run";
+    const input=document.createElement("input");input.required=true;input.placeholder=tool.category==="Username"?"username":tool.category==="Email"?"name@example.com":"example.com";
+    const runButton=document.createElement("button");runButton.type="submit";runButton.textContent="RUN TOOL";runButton.disabled=!tool.available;
+    form.append(input,runButton);
+    const install=document.createElement("details");const summary=document.createElement("summary");summary.textContent="Installation instructions";const win=document.createElement("pre");win.textContent="Windows: "+tool.install_windows;const linux=document.createElement("pre");linux.textContent="Linux: "+tool.install_linux;install.append(summary,win,linux);
+    installButton.addEventListener("click",async()=>{
+     if(installButton.disabled)return;
+     installButton.disabled=true;runButton.disabled=true;installButton.textContent="INSTALLING…";output.classList.remove("tool-error");output.textContent="Installing "+tool.name+". This may take a few minutes. Keep ArchiveX open.";
+     try{
+      const result=await invoke<{success:boolean,stdout:string,stderr:string,duration_ms?:number}>("install_osint_tool",{toolId:tool.id});
+      const check=await invoke<typeof tools>("osint_tool_status");
+      const current=check.find(x=>x.id===tool.id);
+      if(!current?.available)throw new Error("Installer finished, but ArchiveX cannot find the executable. Check the installation output and PATH.");
+      state.className="tool-ready";state.textContent="INSTALLED";
+      runButton.disabled=false;installButton.textContent="REINSTALL / UPDATE";installButton.disabled=false;
+      output.textContent="Installation verified"+(result.duration_ms?" · "+result.duration_ms+" ms":"")+".\n\n"+(result.stdout||"No installer output.")+(result.stderr?"\n\nNOTES\n"+result.stderr:"");
+     }catch(err){
+      state.className="tool-missing";state.textContent="NOT INSTALLED";
+      installButton.disabled=false;installButton.textContent="RETRY INSTALL";
+      runButton.disabled=true;output.classList.add("tool-error");output.textContent="Installation failed.\n\n"+String(err);
+     }
+    });
+    form.addEventListener("submit",async e=>{
+     e.preventDefault();if(runButton.disabled)return;
+     runButton.disabled=true;installButton.disabled=true;runButton.textContent="RUNNING…";output.classList.remove("tool-error");output.textContent="Executing locally. This may take up to 90 seconds.";
+     try{
+      const result=await invoke<{success:boolean,exit_code:number|null,stdout:string,stderr:string,duration_ms:number}>("run_osint_tool",{toolId:tool.id,input:input.value.trim()});
+      output.textContent="Exit: "+result.exit_code+" · "+result.duration_ms+" ms\n\n"+(result.stdout||"No standard output.")+(result.stderr?"\n\nSTDERR\n"+result.stderr:"");
+      if(activeCaseId!==null)await invoke("case_add_finding",{caseId:activeCaseId,kind:tool.name,title:tool.name+" — "+input.value.trim(),detail:output.textContent,sourceUrl:null});
+     }catch(err){output.classList.add("tool-error");output.textContent=String(err);}
+     finally{runButton.disabled=false;runButton.textContent="RUN TOOL";installButton.disabled=false;}
+    });
+    card.append(top,desc,source,installButton,form,install,output);list.append(card);
+   }
+  }catch(err){list.textContent="Could not check installed tools: "+String(err);}
+  finally{loading=false;refreshButton.disabled=false;refreshButton.textContent="CHECK INSTALLATIONS";}
  };
- document.querySelector("#refresh-osint")!.addEventListener("click",()=>void load());await load();
+ refreshButton.addEventListener("click",()=>void load());await load();
 }
-
 async function renderApi(){
  document.querySelectorAll<HTMLButtonElement>("nav button").forEach(b=>b.classList.toggle("active",b.dataset.tab==="api"));title.textContent="Local API";
  view.innerHTML='<div class="intro"><label>DEVELOPER / LOCAL HTTP SERVICE</label><h2>ArchiveX API engine</h2><p>Optional API bound to 127.0.0.1 only and protected by a temporary bearer token.</p></div><button id="start-api">START LOCAL API</button><div id="api-result" class="results">Service stopped.</div>';
