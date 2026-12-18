@@ -235,24 +235,76 @@ struct OsintToolInfo {
     license: &'static str,
     install_windows: &'static str,
     install_linux: &'static str,
+    install_method: &'static str,
     available: bool,
 }
-fn osint_catalog() -> Vec<(&'static str,&'static str,&'static str,&'static str,&'static str,&'static str,&'static str,&'static str,&'static str)> {
+fn osint_catalog() -> Vec<(&'static str,&'static str,&'static str,&'static str,&'static str,&'static str,&'static str,&'static str,&'static str,&'static str)> {
     vec![
-        ("sherlock","Sherlock","Username","Searches public websites for accounts matching an exact username.","sherlock","https://github.com/sherlock-project/sherlock","MIT","pipx install sherlock-project","pipx install sherlock-project"),
-        ("maigret","Maigret","Username","Broad username search with profile metadata and report output.","maigret","https://github.com/soxoj/maigret","MIT","pipx install maigret","pipx install maigret"),
-        ("holehe","Holehe","Email","Checks public registration signals for an email address; results are provider-dependent.","holehe","https://github.com/megadose/holehe","GPL-3.0","pipx install holehe","pipx install holehe"),
-        ("theharvester","theHarvester","Domain","Collects public emails, hosts and names from supported search sources.","theHarvester","https://github.com/laramies/theHarvester","GPL-2.0","pipx install theHarvester","pipx install theHarvester"),
-        ("subfinder","Subfinder","Domain","Passive subdomain discovery using configured public sources.","subfinder","https://github.com/projectdiscovery/subfinder","MIT","go install github.com/projectdiscovery/subfinder/v2/cmd/subfinder@latest","go install github.com/projectdiscovery/subfinder/v2/cmd/subfinder@latest"),
-        ("amass","OWASP Amass","Domain","Passive attack-surface and subdomain enumeration.","amass","https://github.com/owasp-amass/amass","License review required","See the official Amass installation guide","See the official Amass installation guide"),
+        ("sherlock","Sherlock","Username","Searches public websites for accounts matching an exact username.","sherlock","https://github.com/sherlock-project/sherlock","MIT","pipx install sherlock-project","pipx install sherlock-project","pipx"),
+        ("maigret","Maigret","Username","Username search with profile metadata and report output.","maigret","https://github.com/soxoj/maigret","MIT","pipx install maigret","pipx install maigret","pipx"),
+        ("holehe","Holehe","Email","Checks public registration signals for an email address; provider-dependent.","holehe","https://github.com/megadose/holehe","GPL-3.0","pipx install holehe","pipx install holehe","pipx"),
+        ("theharvester","theHarvester","Domain","Collects public emails, hosts and names from supported sources.","theHarvester","https://github.com/laramies/theHarvester","GPL-2.0","pipx install theHarvester","pipx install theHarvester","pipx"),
+        ("subfinder","Subfinder","Domain","Passive subdomain discovery using configured public sources.","subfinder","https://github.com/projectdiscovery/subfinder","MIT","go install github.com/projectdiscovery/subfinder/v2/cmd/subfinder@latest","go install github.com/projectdiscovery/subfinder/v2/cmd/subfinder@latest","go"),
+        ("httpx","ProjectDiscovery httpx","Web probe","Checks an explicitly supplied host for HTTP status, page title and detected technologies. Only use on authorized targets.","httpx","https://github.com/projectdiscovery/httpx","MIT","go install github.com/projectdiscovery/httpx/cmd/httpx@latest","go install github.com/projectdiscovery/httpx/cmd/httpx@latest","go"),
+        ("dnsx","dnsx","DNS","Resolves DNS records for a supplied domain using a fast DNS toolkit.","dnsx","https://github.com/projectdiscovery/dnsx","MIT","go install github.com/projectdiscovery/dnsx/cmd/dnsx@latest","go install github.com/projectdiscovery/dnsx/cmd/dnsx@latest","go"),
+        ("katana","Katana","Web crawler","Crawls a supplied website to depth two. Only use on sites you own or are authorized to assess.","katana","https://github.com/projectdiscovery/katana","MIT","go install github.com/projectdiscovery/katana/cmd/katana@latest","go install github.com/projectdiscovery/katana/cmd/katana@latest","go"),
+        ("gau","GetAllURLs (gau)","URLs","Collects known URLs for a domain from public sources.","gau","https://github.com/lc/gau","MIT","go install github.com/lc/gau/v2/cmd/gau@latest","go install github.com/lc/gau/v2/cmd/gau@latest","go"),
+        ("waybackurls","waybackurls","URLs","Retrieves URLs known to the Internet Archive for a domain.","waybackurls","https://github.com/tomnomnom/waybackurls","MIT","go install github.com/tomnomnom/waybackurls@latest","go install github.com/tomnomnom/waybackurls@latest","go"),
     ]
+}
+fn command_with_tool_path(program: &str) -> std::process::Command {
+    let mut command = std::process::Command::new(program);
+    let mut paths: Vec<std::path::PathBuf> = std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default()).collect();
+    if let Some(home) = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE")) {
+        paths.push(std::path::PathBuf::from(home).join("go").join("bin"));
+        paths.push(std::path::PathBuf::from(home).join(".local").join("bin"));
+    }
+    if let Ok(path) = std::env::join_paths(paths) { command.env("PATH", path); }
+    command
 }
 #[tauri::command]
 fn osint_tool_status() -> Vec<OsintToolInfo> {
-    osint_catalog().into_iter().map(|(id,name,category,description,executable,project_url,license,install_windows,install_linux)| {
-        let available = std::process::Command::new(executable).arg("--version").output().is_ok();
-        OsintToolInfo { id,name,category,description,executable,project_url,license,install_windows,install_linux,available }
+    osint_catalog().into_iter().map(|(id,name,category,description,executable,project_url,license,install_windows,install_linux,install_method)| {
+        let available = command_with_tool_path(executable).arg("--version").output().is_ok();
+        OsintToolInfo { id,name,category,description,executable,project_url,license,install_windows,install_linux,install_method,available }
     }).collect()
+}
+#[tauri::command]
+async fn install_osint_tool(tool_id: String) -> Result<Value,String> {
+    let (program,args):(String,Vec<String>) = match tool_id.as_str() {
+        "sherlock" => ("pipx".into(),vec!["install".into(),"sherlock-project".into()]),
+        "maigret" => ("pipx".into(),vec!["install".into(),"maigret".into()]),
+        "holehe" => ("pipx".into(),vec!["install".into(),"holehe".into()]),
+        "theharvester" => ("pipx".into(),vec!["install".into(),"theHarvester".into()]),
+        "subfinder" => ("go".into(),vec!["install".into(),"github.com/projectdiscovery/subfinder/v2/cmd/subfinder@latest".into()]),
+        "httpx" => ("go".into(),vec!["install".into(),"github.com/projectdiscovery/httpx/cmd/httpx@latest".into()]),
+        "dnsx" => ("go".into(),vec!["install".into(),"github.com/projectdiscovery/dnsx/cmd/dnsx@latest".into()]),
+        "katana" => ("go".into(),vec!["install".into(),"github.com/projectdiscovery/katana/cmd/katana@latest".into()]),
+        "gau" => ("go".into(),vec!["install".into(),"github.com/lc/gau/v2/cmd/gau@latest".into()]),
+        "waybackurls" => ("go".into(),vec!["install".into(),"github.com/tomnomnom/waybackurls@latest".into()]),
+        _ => return Err("Unknown or unsupported GitHub tool.".into()),
+    };
+    tokio::task::spawn_blocking(move || {
+        use std::{io::Read,process::Stdio,thread,time::{Duration,Instant}};
+        let mut child=command_with_tool_path(&program).args(&args).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn()
+            .map_err(|e| if program=="go" { format!("Go is required for this tool. Install Go from https://go.dev/dl/ and restart ArchiveX. Details: {e}") } else { format!("pipx is required for this tool. Install pipx first, then restart ArchiveX. Details: {e}") })?;
+        let stdout=child.stdout.take().ok_or("Could not capture installer output")?;
+        let stderr=child.stderr.take().ok_or("Could not capture installer errors")?;
+        let out_thread=thread::spawn(move || {let mut b=Vec::new();let _=stdout.take(200_000).read_to_end(&mut b);String::from_utf8_lossy(&b).to_string()});
+        let err_thread=thread::spawn(move || {let mut b=Vec::new();let _=stderr.take(200_000).read_to_end(&mut b);String::from_utf8_lossy(&b).to_string()});
+        let started=Instant::now();
+        let status=loop {
+            if let Some(s)=child.try_wait().map_err(|e|e.to_string())? {break s;}
+            if started.elapsed()>Duration::from_secs(300) {let _=child.kill();let _=child.wait();return Err("Installation exceeded the five-minute limit.".into());}
+            thread::sleep(Duration::from_millis(200));
+        };
+        let stdout=out_thread.join().unwrap_or_else(|_|"Installer output reader failed".into());
+        let stderr=err_thread.join().unwrap_or_else(|_|"Installer error reader failed".into());
+        if !status.success() {
+            return Err(format!("Installer exited with {:?}.\\n{}\\n{}",status.code(),stdout,stderr));
+        }
+        Ok(serde_json::json!({"success":true,"stdout":stdout,"stderr":stderr,"duration_ms":started.elapsed().as_millis()}))
+    }).await.map_err(|e|e.to_string())?
 }
 #[tauri::command]
 async fn run_osint_tool(tool_id: String, input: String) -> Result<Value,String> {
@@ -268,21 +320,26 @@ async fn run_osint_tool(tool_id: String, input: String) -> Result<Value,String> 
             if !value.contains('@') || value.len()>254 || value.chars().any(char::is_whitespace) { return Err("Enter a valid email address.".into()); }
             ("holehe",vec![value.clone()])
         },
-        "theharvester" | "subfinder" | "amass" => {
+        "theharvester" | "subfinder" | "dnsx" | "httpx" | "katana" | "gau" | "waybackurls" => {
             let d=domain_name(&value)?;
             match tool_id.as_str() {
                 "theharvester" => ("theHarvester",vec!["-d".into(),d,"-b".into(),"all".into()]),
                 "subfinder" => ("subfinder",vec!["-d".into(),d,"-silent".into()]),
-                _ => ("amass",vec!["enum".into(),"-passive".into(),"-d".into(),d]),
+                "dnsx" => ("dnsx",vec!["-d".into(),d,"-resp".into(),"-silent".into()]),
+                "httpx" => ("httpx",vec!["-u".into(),format!("https://{d}"),"-status-code".into(),"-title".into(),"-tech-detect".into(),"-silent".into()]),
+                "katana" => ("katana",vec!["-u".into(),format!("https://{d}"),"-silent".into(),"-d".into(),"2".into()]),
+                "gau" => ("gau",vec![d]),
+                "waybackurls" => ("waybackurls",vec![d]),
+                _ => return Err("Unsupported domain tool.".into()),
             }
         },
-        _ => return Err("Unknown or unsupported OSINT tool.".into()),
+        _ => return Err("Unknown or unsupported GitHub tool.".into()),
     };
     let id=tool_id.clone();
     tokio::task::spawn_blocking(move || {
-        use std::{io::Read, process::{Command,Stdio}, thread, time::{Duration,Instant}};
-        let mut child=Command::new(program).args(&args).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn()
-            .map_err(|e|format!("Could not start {program}: {e}. Install it first and ensure it is on PATH."))?;
+        use std::{io::Read,process::Stdio,thread,time::{Duration,Instant}};
+        let mut child=command_with_tool_path(program).args(&args).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn()
+            .map_err(|e|format!("Could not start {program}: {e}. Install it first and ensure its executable is on PATH."))?;
         let stdout=child.stdout.take().ok_or("Could not capture tool output")?;
         let stderr=child.stderr.take().ok_or("Could not capture tool errors")?;
         let out_thread=thread::spawn(move || { let mut b=Vec::new(); let _=stdout.take(500_000).read_to_end(&mut b); String::from_utf8_lossy(&b).to_string() });
@@ -305,7 +362,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             archive_lookup, domain_intel, ip_intel, username_search, hash_lookup,
             github_intel, case_list, case_create, case_add_finding, case_findings,
-            case_delete, plugin_list, plugin_run, osint_tool_status, run_osint_tool,
+            case_delete, plugin_list, plugin_run, osint_tool_status, install_osint_tool, run_osint_tool,
             start_local_api
         ])
         .run(tauri::generate_context!())
