@@ -335,7 +335,8 @@ async fn run_osint_tool(tool_id: String, input: String) -> Result<Value,String> 
         let (program,args,report_path,timeout)=match id.as_str() {
             "enola"=>{
                 let report=workspace.join("enola-results.json");
-                ("enola".to_string(),vec![username.clone(),"--output".into(),report.to_string_lossy().to_string()],report,Duration::from_secs(180))
+                let program=if cfg!(target_os="windows") {"enola.exe"} else {"enola"};
+                (program.to_string(),vec![username.clone(),"--output".into(),report.to_string_lossy().to_string()],report,Duration::from_secs(180))
             },
             "maigret" if cfg!(target_os="windows")=>{
                 let report=workspace.join("report");
