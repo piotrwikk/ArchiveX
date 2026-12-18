@@ -110,7 +110,7 @@ async function renderOsintTools(){
     const info=document.createElement("div"),name=document.createElement("b"),state=document.createElement("span");
     name.textContent=item.name;state.className=item.available?"tool-ready":"tool-missing";state.textContent=item.available?"AVAILABLE":"MISSING";
     info.append(name,state);
-    const button=document.createElement("button");button.type="button";button.className="prereq-install";button.textContent=item.available?"REINSTALL / UPDATE":"INSTALL "+item.name.toUpperCase();
+    const button=document.createElement("button");button.type="button";button.className="prereq-install";button.textContent=item.available?"INSTALLED":"INSTALL "+item.name.toUpperCase();
     button.disabled=item.available;
     const detail=document.createElement("small");detail.textContent=item.detail;
     button.addEventListener("click",async()=>{
