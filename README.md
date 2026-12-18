@@ -13,33 +13,32 @@ The previous built-in Web Archive, Username Discovery, Domain Intelligence, IP I
 
 ## GitHub tool manager
 
-The tool manager uses fixed tool IDs and argument mappings; it does not accept arbitrary shell commands. A prerequisite panel installs Python and pipx directly from the application. Tools with official binary releases are downloaded from the upstream GitHub Releases API and installed into the user's local bin directory. Python tools are installed through pipx with binary-only package selection; ArchiveX will not fall back to building Python source distributions.
+The tool manager uses fixed tool IDs and argument mappings; it does not accept arbitrary shell commands. Installable tools are downloaded as official prebuilt binaries from upstream GitHub Releases and installed into the user's local bin directory. ArchiveX does not require Python, pip, pipx, Go, repository clones or source compilation.
 
 | Tool | Purpose | Upstream | Licence |
 |---|---|---|---|
-| Sherlock | Username search across public websites | https://github.com/sherlock-project/sherlock | MIT |
-| Maigret | Username research and reports | https://github.com/soxoj/maigret | MIT |
-| Holehe | Public email-registration signals | https://github.com/megadose/holehe | GPL-3.0 |
-| theHarvester | Public domain/email/host collection | https://github.com/laramies/theHarvester | GPL-2.0 |
+| Tool | Purpose | Upstream | Licence |
+|---|---|---|---|
 | Subfinder | Passive subdomain discovery | https://github.com/projectdiscovery/subfinder | MIT |
-| ProjectDiscovery httpx | HTTP probing for a supplied host | https://github.com/projectdiscovery/httpx | MIT |
+| ProjectDiscovery httpx | HTTP metadata collection | https://github.com/projectdiscovery/httpx | MIT |
 | dnsx | DNS resolution | https://github.com/projectdiscovery/dnsx | MIT |
-| Katana | Web crawling | https://github.com/projectdiscovery/katana | MIT |
-| gau | Known URL collection from public sources | https://github.com/lc/gau | MIT |
-| waybackurls | Internet Archive URL collection | https://github.com/tomnomnom/waybackurls | MIT |
+| Katana | Authorized website crawling | https://github.com/projectdiscovery/katana | MIT |
+| gau | Historical/public URL collection | https://github.com/lc/gau | MIT |
+| URLFinder | Public URL discovery | https://github.com/projectdiscovery/urlfinder | MIT |
+| tlsx | TLS certificate/protocol metadata | https://github.com/projectdiscovery/tlsx | MIT |
+| Uncover | Public security search engines; provider keys may be required | https://github.com/projectdiscovery/uncover | MIT |
+| waybackurls | Internet Archive URL collection; manual only, no supported upstream binary | https://github.com/tomnomnom/waybackurls | MIT |
 
-### Installation prerequisites
+### Installation
 
-- The GitHub Tools screen includes an in-app prerequisite manager for Python 3 and pipx.
-- On Windows, Python is installed through the official Python winget package; pipx is bootstrapped with the Python launcher and binary-only pip installation.
-- On Linux, Python and pipx are installed through the detected system package manager using a graphical Polkit authorization prompt. Supported managers are apt, dnf, zypper and pacman.
-- Subfinder, httpx, dnsx, Katana and gau use official prebuilt release archives; Go is not required.
-- Sherlock, Maigret, Holehe and theHarvester use pipx-managed isolated environments and binary-only Python packages. ArchiveX does not build Python source distributions.
-- Installation requires an internet connection and may require administrator approval. Restart ArchiveX if a newly installed executable is not detected.
+- Installable tools are downloaded from official upstream GitHub Releases as prebuilt binaries.
+- No Python, pip, pipx, Go, source repository clone or source compilation is required.
+- Subfinder, httpx, dnsx, Katana, gau, URLFinder, tlsx and Uncover are supported binary installs.
+- waybackurls is listed for reference but has no supported prebuilt binary in this manager.
+- Uncover may require provider API keys configured according to its upstream documentation.
+- Installation requires internet access. Restart ArchiveX if a newly installed executable is not detected.
 
-Tool execution has a 90-second limit and captured output is capped. Installer execution has a five-minute limit. Availability detection is best-effort and checks for the executable on PATH and common local bin directories.
-
-ArchiveX does not clone repositories or compile Go tools from source. It downloads official prebuilt release archives for supported binary tools. Python package installation is restricted to binary distributions. Their licences, dependencies, update cycles and terms continue to apply. Review upstream licences and usage terms before use.
+Tool execution has a 90-second limit and captured output is capped. Installer execution has a five-minute limit.
 
 ## Privacy and authorized use
 
