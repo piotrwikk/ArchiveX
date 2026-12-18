@@ -83,25 +83,27 @@ struct OsintToolInfo {
     category: &'static str,
     description: &'static str,
     executable: &'static str,
+    project_url: &'static str,
+    license: &'static str,
     install_windows: &'static str,
     install_linux: &'static str,
     available: bool,
 }
-fn osint_catalog() -> Vec<(&'static str,&'static str,&'static str,&'static str,&'static str,&'static str,&'static str)> {
+fn osint_catalog() -> Vec<(&'static str,&'static str,&'static str,&'static str,&'static str,&'static str,&'static str,&'static str,&'static str)> {
     vec![
-        ("sherlock","Sherlock","Username","Searches public websites for accounts matching an exact username.","sherlock","pipx install sherlock-project","pipx install sherlock-project"),
-        ("maigret","Maigret","Username","Broad username search with profile metadata and report output.","maigret","pipx install maigret","pipx install maigret"),
-        ("holehe","Holehe","Email","Checks public registration signals for an email address; results are provider-dependent.","holehe","pipx install holehe","pipx install holehe"),
-        ("theharvester","theHarvester","Domain","Collects public emails, hosts and names from supported search sources.","theHarvester","pipx install theHarvester","pipx install theHarvester"),
-        ("subfinder","Subfinder","Domain","Passive subdomain discovery using configured public sources.","subfinder","go install github.com/projectdiscovery/subfinder/v2/cmd/subfinder@latest","go install github.com/projectdiscovery/subfinder/v2/cmd/subfinder@latest"),
-        ("amass","OWASP Amass","Domain","Passive attack-surface and subdomain enumeration.","amass","go install github.com/owasp-amass/amass/v4/...@master","go install github.com/owasp-amass/amass/v4/...@master"),
+        ("sherlock","Sherlock","Username","Searches public websites for accounts matching an exact username.","sherlock","https://github.com/sherlock-project/sherlock","MIT","pipx install sherlock-project","pipx install sherlock-project"),
+        ("maigret","Maigret","Username","Broad username search with profile metadata and report output.","maigret","https://github.com/soxoj/maigret","MIT","pipx install maigret","pipx install maigret"),
+        ("holehe","Holehe","Email","Checks public registration signals for an email address; results are provider-dependent.","holehe","https://github.com/megadose/holehe","GPL-3.0","pipx install holehe","pipx install holehe"),
+        ("theharvester","theHarvester","Domain","Collects public emails, hosts and names from supported search sources.","theHarvester","https://github.com/laramies/theHarvester","GPL-2.0","pipx install theHarvester","pipx install theHarvester"),
+        ("subfinder","Subfinder","Domain","Passive subdomain discovery using configured public sources.","subfinder","https://github.com/projectdiscovery/subfinder","MIT","go install github.com/projectdiscovery/subfinder/v2/cmd/subfinder@latest","go install github.com/projectdiscovery/subfinder/v2/cmd/subfinder@latest"),
+        ("amass","OWASP Amass","Domain","Passive attack-surface and subdomain enumeration.","amass","https://github.com/owasp-amass/amass","License review required","See the official Amass installation guide","See the official Amass installation guide"),
     ]
 }
 #[tauri::command]
 fn osint_tool_status() -> Vec<OsintToolInfo> {
-    osint_catalog().into_iter().map(|(id,name,category,description,executable,install_windows,install_linux)| {
+    osint_catalog().into_iter().map(|(id,name,category,description,executable,project_url,license,install_windows,install_linux)| {
         let available = std::process::Command::new(executable).arg("--version").output().is_ok();
-        OsintToolInfo { id,name,category,description,executable,install_windows,install_linux,available }
+        OsintToolInfo { id,name,category,description,executable,project_url,license,install_windows,install_linux,available }
     }).collect()
 }
 fn read_limited<R: std::io::Read>(reader: R) -> String {
