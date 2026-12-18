@@ -320,6 +320,73 @@ async fn install_prebuilt_release(tool_id:&str)->Result<Value,String>{
     let _=std::fs::remove_dir_all(&extract_dir);
     Ok(serde_json::json!({"success":true,"stdout":format!("Installed official prebuilt binary from {repo} release asset {name} to {}",destination.display()),"stderr":"","duration_ms":0}))
 }
+#[derive(Serialize)]
+struct PrerequisiteStatus { id: &'static str, name: &'static str, available: bool, detail: &'static str }
+
+fn command_available(program:&str,args:&[&str])->bool{
+    command_with_tool_path(program).args(args).output().map(|o|o.status.success()).unwrap_or(false)
+}
+
+#[tauri::command]
+fn prerequisite_status()->Vec<PrerequisiteStatus>{
+    let windows=cfg!(target_os="windows");
+    let python=if windows{command_available("py",&["--version"])}else{command_available("python3",&["--version"])};
+    let pipx=command_available("pipx",&["--version"]);
+    vec![
+        PrerequisiteStatus{id:"python",name:"Python 3",available:python,detail:if windows{"Python launcher (py)"}else{"python3 runtime"}},
+        PrerequisiteStatus{id:"pipx",name:"pipx",available:pipx,detail:"Isolated Python application installer"}
+    ]
+}
+
+#[tauri::command]
+async fn install_prerequisite(prerequisite_id:String)->Result<Value,String>{
+    if !matches!(prerequisite_id.as_str(),"python"|"pipx"){return Err("Unknown prerequisite.".into());}
+    tokio::task::spawn_blocking(move||{
+        use std::{process::Stdio,time::{Duration,Instant},thread,io::Read};
+        let mut command:std::process::Command;
+        if cfg!(target_os="windows"){
+            if prerequisite_id=="python"{
+                command=std::process::Command::new("winget");
+                command.args(["install","--id","Python.Python.3.13","--exact","--silent","--accept-package-agreements","--accept-source-agreements"]);
+            }else{
+                if !command_available("py",&["--version"]){return Err("Install Python 3 first, then install pipx.".into());}
+                command=std::process::Command::new("py");
+                command.args(["-m","pip","install","--user","--only-binary=:all:","pipx"]);
+            }
+        }else if cfg!(target_os="linux"){
+            let manager=["apt-get","dnf","zypper","pacman"].into_iter().find(|p|command_available(p,&["--version"])).ok_or("No supported Linux package manager found (apt, dnf, zypper or pacman).")?;
+            command=std::process::Command::new("pkexec");
+            match manager{
+                "apt-get"=>{command.args(["apt-get","install","-y","python3","python3-pip","pipx"]);},
+                "dnf"=>{command.args(["dnf","install","-y","python3","python3-pip","pipx"]);},
+                "zypper"=>{command.args(["zypper","--non-interactive","install","python3","python3-pip","python3-pipx"]);},
+                "pacman"=>{command.args(["pacman","-S","--needed","--noconfirm","python","python-pipx"]);},
+                _=>return Err("Unsupported Linux package manager.".into())
+            }
+            if prerequisite_id=="python" && command_available("python3",&["--version"]){
+                return Ok(serde_json::json!({"success":true,"stdout":"Python 3 is already installed.","stderr":"","duration_ms":0}));
+            }
+        }else{return Err("In-app prerequisite installation supports Windows and Linux only.".into());}
+        let mut child=command_with_tool_path(command.get_program().to_string_lossy().as_ref())
+            .args(command.get_args()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn()
+            .map_err(|e|format!("Could not start prerequisite installer: {e}. On Windows install App Installer (winget); on Linux install pkexec/polkit."))?;
+        let stdout=child.stdout.take().ok_or("Could not capture installer output")?;
+        let stderr=child.stderr.take().ok_or("Could not capture installer errors")?;
+        let out_thread=thread::spawn(move||{let mut b=Vec::new();let _=stdout.take(200_000).read_to_end(&mut b);String::from_utf8_lossy(&b).to_string()});
+        let err_thread=thread::spawn(move||{let mut b=Vec::new();let _=stderr.take(200_000).read_to_end(&mut b);String::from_utf8_lossy(&b).to_string()});
+        let started=Instant::now();
+        let status=loop{
+            if let Some(s)=child.try_wait().map_err(|e|e.to_string())?{break s;}
+            if started.elapsed()>Duration::from_secs(600){let _=child.kill();let _=child.wait();return Err("Prerequisite installation exceeded ten minutes.".into());}
+            thread::sleep(Duration::from_millis(250));
+        };
+        let stdout=out_thread.join().unwrap_or_default();
+        let stderr=err_thread.join().unwrap_or_default();
+        if !status.success(){return Err(format!("Prerequisite installer exited with {:?}.\\n{}\\n{}",status.code(),stdout,stderr));}
+        Ok(serde_json::json!({"success":true,"stdout":stdout,"stderr":stderr,"duration_ms":started.elapsed().as_millis(),"note":"Restart ArchiveX if a newly installed executable is not detected."}))
+    }).await.map_err(|e|e.to_string())?
+}
+
 #[tauri::command]
 async fn install_osint_tool(tool_id: String) -> Result<Value,String> {
     if matches!(tool_id.as_str(),"subfinder"|"httpx"|"dnsx"|"katana"|"gau") {
@@ -411,7 +478,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             archive_lookup, domain_intel, ip_intel, username_search, hash_lookup,
             github_intel, case_list, case_create, case_add_finding, case_findings,
-            case_delete, plugin_list, plugin_run, osint_tool_status, install_osint_tool, run_osint_tool,
+            case_delete, plugin_list, plugin_run, osint_tool_status, prerequisite_status, install_prerequisite, install_osint_tool, run_osint_tool,
             start_local_api
         ])
         .run(tauri::generate_context!())
