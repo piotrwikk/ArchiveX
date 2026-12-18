@@ -247,6 +247,7 @@ fn osint_catalog() -> Vec<(&'static str,&'static str,&'static str,&'static str,&
         ("urlfinder","URLFinder","URL intelligence","Discovers URLs associated with a domain from public sources.","urlfinder","https://github.com/projectdiscovery/urlfinder","MIT","Official prebuilt Windows/Linux release","Official prebuilt Linux release","release"),
         ("tlsx","tlsx","TLS intelligence","Collects TLS certificate and protocol metadata for a supplied host. Use only on authorized targets.","tlsx","https://github.com/projectdiscovery/tlsx","MIT","Official prebuilt Windows/Linux release","Official prebuilt Linux release","release"),
         ("uncover","Uncover","Asset search","Searches supported public security search engines. Configure provider API keys in the upstream tool if required.","uncover","https://github.com/projectdiscovery/uncover","MIT","Official prebuilt Windows/Linux release","Official prebuilt Linux release","release"),
+        ("asnmap","ASNmap","Network ownership","Maps a domain to its public ASN and network ownership information.","asnmap","https://github.com/projectdiscovery/asnmap","MIT","Official prebuilt Windows/Linux release","Official prebuilt Linux release","release"),
         ("waybackurls","waybackurls","URL intelligence","Retrieves URLs known to the Internet Archive for a domain.","waybackurls","https://github.com/tomnomnom/waybackurls","MIT","No supported upstream binary release","No supported upstream binary release","manual"),
     ]
 }
@@ -276,6 +277,7 @@ async fn install_prebuilt_release(tool_id:&str)->Result<Value,String>{
         "urlfinder"=>("projectdiscovery/urlfinder","urlfinder"),
         "tlsx"=>("projectdiscovery/tlsx","tlsx"),
         "uncover"=>("projectdiscovery/uncover","uncover"),
+        "asnmap"=>("projectdiscovery/asnmap","asnmap"),
         _=>return Err("No prebuilt release is configured for this tool.".into()),
     };
     let os=if cfg!(target_os="windows"){"windows"}else if cfg!(target_os="linux"){"linux"}else{return Err("Prebuilt installation is currently supported on Windows and Linux.".into())};
@@ -338,6 +340,7 @@ async fn run_osint_tool(tool_id: String, input: String) -> Result<Value,String> 
         "urlfinder" => ("urlfinder",vec!["-d".into(),d.clone(),"-silent".into()]),
         "tlsx" => ("tlsx",vec!["-u".into(),d.clone(),"-silent".into(),"-san".into(),"-cn".into()]),
         "uncover" => ("uncover",vec!["-q".into(),d.clone()]),
+        "asnmap" => ("asnmap",vec!["-d".into(),d.clone(),"-silent".into()]),
         _ => return Err("Unknown or unsupported binary tool.".into()),
     };
     let id=tool_id.clone();
