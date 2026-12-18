@@ -97,40 +97,9 @@ async function renderPlugins(){
 async function renderOsintTools(){
  document.querySelectorAll<HTMLButtonElement>("nav button").forEach(b=>b.classList.toggle("active",b.dataset.tab==="osint"));
  title.textContent="GitHub Tools";
- view.innerHTML='<div class="intro"><label>GITHUB / OPEN-SOURCE TOOL MANAGER</label><h2>Install and run GitHub tools</h2><p>Install supported tools from official binary releases or Python wheels. Manage Python and pipx prerequisites directly here, then run tools locally.</p></div><section class="prereq-panel"><div class="prereq-heading"><b>PREREQUISITES</b><span>Install dependencies from inside ArchiveX</span></div><div id="prereq-list" class="prereq-list">Checking Python and pipx…</div><small>Windows uses winget and the Python launcher. Linux uses your system package manager through the graphical Polkit prompt. Package installation may require administrator approval.</small></section><div class="tool-toolbar"><button id="refresh-osint" type="button">CHECK INSTALLATIONS</button><span>90-second execution limit · 1 MB output cap</span></div><div id="osint-list" class="tool-grid">Checking installed tools…</div>';
+ view.innerHTML='<div class="intro"><label>GITHUB / OPEN-SOURCE TOOL MANAGER</label><h2>Install and run GitHub tools</h2><p>Official prebuilt Windows/Linux binaries only. No Python, pip, pipx, Go, repository clones or source compilation are required.</p></div><div class="tool-toolbar"><button id="refresh-osint" type="button">CHECK INSTALLATIONS</button><span>90-second execution limit · 1 MB output cap · local execution</span></div><div id="osint-list" class="tool-grid">Checking installed tools…</div>';
  const list=document.querySelector<HTMLElement>("#osint-list")!;
  const refreshButton=document.querySelector<HTMLButtonElement>("#refresh-osint")!;
- const prereqList=document.querySelector<HTMLElement>("#prereq-list")!;
- const loadPrerequisites=async()=>{
-  try{
-   const items=await invoke<{id:string,name:string,available:boolean,detail:string}[]>("prerequisite_status");
-   prereqList.replaceChildren();
-   for(const item of items){
-    const row=document.createElement("div");row.className="prereq-row";
-    const info=document.createElement("div"),name=document.createElement("b"),state=document.createElement("span");
-    name.textContent=item.name;state.className=item.available?"tool-ready":"tool-missing";state.textContent=item.available?"AVAILABLE":"MISSING";
-    info.append(name,state);
-    const button=document.createElement("button");button.type="button";button.className="prereq-install";button.textContent=item.available?"INSTALLED":"INSTALL "+item.name.toUpperCase();
-    button.disabled=item.available;
-    const detail=document.createElement("small");detail.textContent=item.detail;
-    button.addEventListener("click",async()=>{
-     button.disabled=true;button.textContent="INSTALLING…";
-     const note=document.createElement("pre");note.className="prereq-output";note.textContent="Installing "+item.name+". Approve any operating-system prompt.";
-     row.append(note);
-     try{
-      const result=await invoke<{success:boolean,stdout:string,stderr:string,note?:string}>("install_prerequisite",{prerequisiteId:item.id});
-      note.textContent=(result.stdout||"Installer completed.")+(result.stderr?"\n\n"+result.stderr:"")+(result.note?"\n\n"+result.note:"");
-      await loadPrerequisites();
-     }catch(error){
-      note.classList.add("tool-error");note.textContent="Installation failed:\n"+String(error);
-      button.disabled=false;button.textContent="RETRY INSTALL";
-     }
-    });
-    row.append(info,detail,button);prereqList.append(row);
-   }
-  }catch(error){prereqList.textContent="Could not check prerequisites: "+String(error);}
- };
- void loadPrerequisites();
  let loading=false;
  const load=async()=>{
   if(loading)return;
@@ -149,7 +118,7 @@ async function renderOsintTools(){
     const output=document.createElement("pre");output.className="tool-output";output.setAttribute("aria-live","polite");output.textContent=tool.available?"Ready.":"Not installed.";
     const installButton=document.createElement("button");installButton.type="button";installButton.className="tool-install";installButton.textContent=tool.available?"REINSTALL / UPDATE":"INSTALL TOOL";installButton.disabled=tool.install_method==="manual";
     const form=document.createElement("form");form.className="tool-run";
-    const input=document.createElement("input");input.required=true;input.placeholder=tool.category==="Username"?"username":tool.category==="Email"?"name@example.com":"example.com";
+    const input=document.createElement("input");input.required=true;input.placeholder="example.com";
     const runButton=document.createElement("button");runButton.type="submit";runButton.textContent="RUN TOOL";runButton.disabled=!tool.available;
     form.append(input,runButton);
     const install=document.createElement("details");const summary=document.createElement("summary");summary.textContent="Installation instructions";const win=document.createElement("pre");win.textContent="Windows: "+tool.install_windows;const linux=document.createElement("pre");linux.textContent="Linux: "+tool.install_linux;install.append(summary,win,linux);
