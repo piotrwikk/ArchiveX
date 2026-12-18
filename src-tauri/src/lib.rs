@@ -196,3 +196,16 @@ async fn local_domain(h:axum::http::HeaderMap,axum::extract::State(s):axum::extr
 #[tauri::command]
 async fn start_local_api()->Result<Value,String>{use std::sync::{Mutex,OnceLock};static API:OnceLock<Mutex<Option<Value>>>=OnceLock::new();let slot=API.get_or_init(||Mutex::new(None));if let Some(v)=slot.lock().map_err(|e|e.to_string())?.clone(){return Ok(v);}let token=uuid::Uuid::new_v4().to_string();let app=axum::Router::new().route("/api/v1/health",axum::routing::get(local_health)).route("/api/v1/domain",axum::routing::post(local_domain)).with_state(LocalApiState{token:token.clone()});let listener=tokio::net::TcpListener::bind("127.0.0.1:8765").await.map_err(|e|e.to_string())?;tokio::spawn(async move{let _=axum::serve(listener,app).await;});let v=serde_json::json!({"url":"http://127.0.0.1:8765","token":token});*slot.lock().map_err(|e|e.to_string())?=Some(v.clone());Ok(v)}
 
+
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+    tauri::Builder::default()
+        .invoke_handler(tauri::generate_handler![
+            archive_lookup, domain_intel, ip_intel, username_search, hash_lookup,
+            github_intel, case_list, case_create, case_add_finding, case_findings,
+            case_delete, plugin_list, plugin_run, osint_tool_status, run_osint_tool,
+            start_local_api
+        ])
+        .run(tauri::generate_context!())
+        .expect("error while running ArchiveX");
+}
