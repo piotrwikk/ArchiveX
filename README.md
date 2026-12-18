@@ -17,8 +17,6 @@ The tool manager uses fixed tool IDs and argument mappings; it does not accept a
 
 | Tool | Purpose | Upstream | Licence |
 |---|---|---|---|
-| Tool | Purpose | Upstream | Licence |
-|---|---|---|---|
 | Subfinder | Passive subdomain discovery | https://github.com/projectdiscovery/subfinder | MIT |
 | ProjectDiscovery httpx | HTTP metadata collection | https://github.com/projectdiscovery/httpx | MIT |
 | dnsx | DNS resolution | https://github.com/projectdiscovery/dnsx | MIT |
@@ -32,7 +30,7 @@ The tool manager uses fixed tool IDs and argument mappings; it does not accept a
 
 - Installable tools are downloaded from official upstream GitHub Releases as prebuilt binaries.
 - No Python, pip, pipx, Go, source repository clone or source compilation is required.
-- Subfinder, httpx, dnsx, Katana, gau, URLFinder, tlsx and Uncover are supported binary installs.
+- Subfinder, httpx, dnsx, Katana, URLFinder, tlsx and Uncover are supported binary installs.
 - waybackurls is listed for reference but has no supported prebuilt binary in this manager.
 - Uncover may require provider API keys configured according to its upstream documentation.
 - Installation requires internet access. Restart ArchiveX if a newly installed executable is not detected.
@@ -41,7 +39,7 @@ Tool execution has a 90-second limit and captured output is capped. Installer ex
 
 ## Privacy and authorized use
 
-Cases are stored locally in the operating system's application data directory. No cloud case synchronization or telemetry is included. External lookups send query data to the selected provider or installed tool. Email-registration checks can reveal investigation queries to third-party services. Use only with a legitimate basis.
+Cases are stored locally in the operating system's application data directory. No cloud case synchronization or telemetry is included. External lookups send query data to the selected provider or installed tool. Use only with a legitimate basis.
 
 Only run crawlers, HTTP probes and reconnaissance tools against systems you own or are explicitly authorized to assess. Respect rate limits, site terms and applicable law. Public-source results can be incomplete, stale or inaccurate. A username match does not establish identity.
 
