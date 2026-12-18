@@ -429,8 +429,9 @@ async fn run_osint_tool(tool_id: String, input: String, profile: String) -> Resu
         }
         let _=std::fs::remove_dir_all(&workspace);
         let match_count=findings.len();
+        let collected_at_unix=std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_secs();
         Ok(serde_json::json!({
-            "tool":id,"username":username,"profile":scan_profile,"success":status.success(),
+            "tool":id,"username":username,"profile":scan_profile,"collected_at_unix":collected_at_unix,"success":status.success(),
             "exit_code":status.code(),"findings":findings,"match_count":match_count,
             "stdout":stdout,"stderr":stderr,"duration_ms":started.elapsed().as_millis(),
             "note":"Account existence is separate from real-world identity. Verify each profile independently; low-confidence and similar-name results are leads only."
