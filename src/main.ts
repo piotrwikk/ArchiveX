@@ -94,10 +94,11 @@ async function renderPlugins(){
  const load=async()=>{const rows=await invoke<{id:string,name:string,description:string,category:string}[]>("plugin_list");const el=document.querySelector<HTMLElement>("#plugin-list")!;el.innerHTML=rows.map(p=>"<article><div><b>"+esc(p.name)+"</b><p>"+esc(p.category)+" · "+esc(p.description)+"</p></div><form class=\"plugin-query\" data-id=\""+esc(p.id)+"\"><input name=\"q\" placeholder=\"Query\" required><button>RUN</button></form></article>").join("")||"No plugins installed. Add JSON manifests to the app configuration plugins directory.";el.querySelectorAll<HTMLFormElement>(".plugin-query").forEach(f=>f.addEventListener("submit",e=>{e.preventDefault();const q=(new FormData(f).get("q")||"").toString();const out=document.createElement("pre");el.append(out);void invoke("plugin_run",{pluginId:f.dataset.id,query:q}).then(v=>out.textContent=JSON.stringify(v,null,2)).catch(err=>out.textContent=String(err));}));};document.querySelector("#refresh-plugins")!.addEventListener("click",()=>void load());await load();
 }
 
-function renderToolResult(el:HTMLElement,result:{findings:any[],match_count:number,duration_ms:number,profile:string,note:string,stdout?:string,stderr?:string,success:boolean}){
+function renderToolResult(el:HTMLElement,result:{findings:any[],match_count:number,duration_ms:number,profile:string,note:string,stdout?:string,stderr?:string,success:boolean,collected_at_unix?:number}){
  el.replaceChildren();
  const summary=document.createElement("div");summary.className="tool-result-summary";
- summary.textContent=(result.success?"PROCESS COMPLETED":"PROCESS EXITED WITH ERRORS")+" · "+result.match_count+" account candidates · "+result.duration_ms+" ms · "+String(result.profile||"").toUpperCase();
+ const collected=result.collected_at_unix?new Date(result.collected_at_unix*1000).toLocaleString():"time unavailable";
+ summary.textContent=(result.success?"PROCESS COMPLETED":"PROCESS EXITED WITH ERRORS")+" · "+result.match_count+" account candidates · "+result.duration_ms+" ms · "+String(result.profile||"").toUpperCase()+" · collected "+collected;
  el.append(summary);
  if(!result.findings?.length){const empty=document.createElement("p");empty.textContent="No account candidates were returned. This is not proof that the username has no accounts; sites may be unavailable, blocked or absent from the tool database.";el.append(empty);}
  for(const finding of result.findings||[]){
