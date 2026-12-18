@@ -13,7 +13,7 @@ The previous built-in Web Archive, Username Discovery, Domain Intelligence, IP I
 
 ## GitHub tool manager
 
-The tool manager uses fixed tool IDs and argument mappings; it does not accept arbitrary shell commands. Tools with official binary releases are downloaded from the upstream GitHub Releases API and installed into the user's local bin directory. Python tools are installed through pipx with binary-only package selection; ArchiveX will not fall back to building Python source distributions.
+The tool manager uses fixed tool IDs and argument mappings; it does not accept arbitrary shell commands. A prerequisite panel installs Python and pipx directly from the application. Tools with official binary releases are downloaded from the upstream GitHub Releases API and installed into the user's local bin directory. Python tools are installed through pipx with binary-only package selection; ArchiveX will not fall back to building Python source distributions.
 
 | Tool | Purpose | Upstream | Licence |
 |---|---|---|---|
@@ -30,13 +30,14 @@ The tool manager uses fixed tool IDs and argument mappings; it does not accept a
 
 ### Installation prerequisites
 
-- Go is required for Subfinder, httpx, dnsx, Katana, gau and waybackurls. Install Go from https://go.dev/dl/.
-- pipx is required for Sherlock, Maigret, Holehe and theHarvester. Install Python and pipx using the official instructions at https://pipx.pypa.io/stable/installation/.
-- Restart ArchiveX after installing Go or pipx so the application can detect updated environment variables.
-- ArchiveX runs fixed upstream install commands and shows installation output. Go binaries are installed to the Go bin directory; pipx manages isolated Python environments.
-- Installation requires an internet connection and may take several minutes. Upstream projects may change their packaging or installation commands.
+- The GitHub Tools screen includes an in-app prerequisite manager for Python 3 and pipx.
+- On Windows, Python is installed through the official Python winget package; pipx is bootstrapped with the Python launcher and binary-only pip installation.
+- On Linux, Python and pipx are installed through the detected system package manager using a graphical Polkit authorization prompt. Supported managers are apt, dnf, zypper and pacman.
+- Subfinder, httpx, dnsx, Katana and gau use official prebuilt release archives; Go is not required.
+- Sherlock, Maigret, Holehe and theHarvester use pipx-managed isolated environments and binary-only Python packages. ArchiveX does not build Python source distributions.
+- Installation requires an internet connection and may require administrator approval. Restart ArchiveX if a newly installed executable is not detected.
 
-Tool execution has a 90-second limit and captured output is capped. Installer execution has a five-minute limit. Availability detection is best-effort and checks for the executable on PATH and common Go/pipx binary directories.
+Tool execution has a 90-second limit and captured output is capped. Installer execution has a five-minute limit. Availability detection is best-effort and checks for the executable on PATH and common local bin directories.
 
 ArchiveX does not clone repositories or compile Go tools from source. It downloads official prebuilt release archives for supported binary tools. Python package installation is restricted to binary distributions. Their licences, dependencies, update cycles and terms continue to apply. Review upstream licences and usage terms before use.
 
