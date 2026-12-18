@@ -324,84 +324,40 @@ async fn install_prebuilt_release(tool_id:&str)->Result<Value,String>{
 }
 #[tauri::command]
 async fn install_osint_tool(tool_id: String) -> Result<Value,String> {
-    if matches!(tool_id.as_str(),"subfinder"|"httpx"|"dnsx"|"katana"|"gau") {
+    if matches!(tool_id.as_str(),"subfinder"|"httpx"|"dnsx"|"katana"|"gau"|"urlfinder"|"tlsx"|"uncover") {
         return install_prebuilt_release(&tool_id).await;
     }
-    let (program,args):(String,Vec<String>) = match tool_id.as_str() {
-        "sherlock" => ("pipx".into(),vec!["install".into(),"--pip-args=--only-binary=:all:".into(),"sherlock-project".into()]),
-        "maigret" => ("pipx".into(),vec!["install".into(),"--pip-args=--only-binary=:all:".into(),"maigret".into()]),
-        "holehe" => ("pipx".into(),vec!["install".into(),"--pip-args=--only-binary=:all:".into(),"holehe".into()]),
-        "theharvester" => ("pipx".into(),vec!["install".into(),"--pip-args=--only-binary=:all:".into(),"theHarvester".into()]),
-        "waybackurls" => return Err("The upstream project does not publish a supported prebuilt release. ArchiveX will not build it from source.".into()),
-        _ => return Err("Unknown or unsupported GitHub tool.".into()),
-    };
-    tokio::task::spawn_blocking(move || {
-        use std::{io::Read,process::Stdio,thread,time::{Duration,Instant}};
-        let mut child=command_with_tool_path(&program).args(&args).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn()
-            .map_err(|e| format!("pipx is required for this tool. Install pipx first, then restart ArchiveX. Details: {e}"))?;
-        let stdout=child.stdout.take().ok_or("Could not capture installer output")?;
-        let stderr=child.stderr.take().ok_or("Could not capture installer errors")?;
-        let out_thread=thread::spawn(move || {let mut b=Vec::new();let _=stdout.take(200_000).read_to_end(&mut b);String::from_utf8_lossy(&b).to_string()});
-        let err_thread=thread::spawn(move || {let mut b=Vec::new();let _=stderr.take(200_000).read_to_end(&mut b);String::from_utf8_lossy(&b).to_string()});
-        let started=Instant::now();
-        let status=loop {
-            if let Some(s)=child.try_wait().map_err(|e|e.to_string())? {break s;}
-            if started.elapsed()>Duration::from_secs(300) {let _=child.kill();let _=child.wait();return Err("Installation exceeded the five-minute limit.".into());}
-            thread::sleep(Duration::from_millis(200));
-        };
-        let stdout=out_thread.join().unwrap_or_else(|_|"Installer output reader failed".into());
-        let stderr=err_thread.join().unwrap_or_else(|_|"Installer error reader failed".into());
-        if !status.success() {
-            return Err(format!("Installer exited with {:?}.\\n{}\\n{}",status.code(),stdout,stderr));
-        }
-        Ok(serde_json::json!({"success":true,"stdout":stdout,"stderr":stderr,"duration_ms":started.elapsed().as_millis()}))
-    }).await.map_err(|e|e.to_string())?
+    Err("No supported official prebuilt release is configured for this tool. ArchiveX does not install package managers or build source code.".into())
 }
 #[tauri::command]
 async fn run_osint_tool(tool_id: String, input: String) -> Result<Value,String> {
     let value=input.trim().to_string();
     if value.is_empty() || value.len()>2048 { return Err("Enter a non-empty query (maximum 2048 characters).".into()); }
+    let d=domain_name(&value)?;
     let (program,args)=match tool_id.as_str() {
-        "sherlock" | "maigret" => {
-            if value.len()>39 || !value.chars().all(|c|c.is_ascii_alphanumeric()||matches!(c,'_'|'-'|'.')) { return Err("Enter a valid username (letters, numbers, dots, underscores or hyphens; maximum 39 characters).".into()); }
-            if tool_id=="sherlock" { ("sherlock",vec!["--print-found".to_string(),value.clone()]) }
-            else { ("maigret",vec![value.clone(),"--timeout".into(),"15".into()]) }
-        },
-        "holehe" => {
-            if !value.contains('@') || value.len()>254 || value.chars().any(char::is_whitespace) { return Err("Enter a valid email address.".into()); }
-            ("holehe",vec![value.clone()])
-        },
-        "subfinder" | "dnsx" | "httpx" | "katana" | "gau" | "urlfinder" | "tlsx" | "uncover" | "waybackurls" => {
-            let d=domain_name(&value)?;
-            match tool_id.as_str() {
-                "theharvester" => ("theHarvester",vec!["-d".into(),d,"-b".into(),"all".into()]),
-                "subfinder" => ("subfinder",vec!["-d".into(),d,"-silent".into()]),
-                "dnsx" => ("dnsx",vec!["-d".into(),d,"-resp".into(),"-silent".into()]),
-                "httpx" => ("httpx",vec!["-u".into(),format!("https://{d}"),"-status-code".into(),"-title".into(),"-tech-detect".into(),"-silent".into()]),
-                "katana" => ("katana",vec!["-u".into(),format!("https://{d}"),"-silent".into(),"-d".into(),"2".into()]),
-                "gau" => ("gau",vec![d.clone()]),
-                "urlfinder" => ("urlfinder",vec!["-d".into(),d.clone(),"-silent".into()]),
-                "tlsx" => ("tlsx",vec!["-u".into(),d.clone(),"-silent".into(),"-san".into(),"-cn".into()]),
-                "uncover" => ("uncover",vec!["-q".into(),d.clone()]),
-                "waybackurls" => ("waybackurls",vec![d]),
-                _ => return Err("Unsupported domain tool.".into()),
-            }
-        },
-        _ => return Err("Unknown or unsupported GitHub tool.".into()),
+        "subfinder" => ("subfinder",vec!["-d".into(),d,"-silent".into()]),
+        "dnsx" => ("dnsx",vec!["-d".into(),d,"-resp".into(),"-silent".into()]),
+        "httpx" => ("httpx",vec!["-u".into(),format!("https://{d}"),"-status-code".into(),"-title".into(),"-tech-detect".into(),"-silent".into()]),
+        "katana" => ("katana",vec!["-u".into(),format!("https://{d}"),"-silent".into(),"-d".into(),"2".into()]),
+        "gau" => ("gau",vec![d.clone()]),
+        "urlfinder" => ("urlfinder",vec!["-d".into(),d.clone(),"-silent".into()]),
+        "tlsx" => ("tlsx",vec!["-u".into(),d.clone(),"-silent".into(),"-san".into(),"-cn".into()]),
+        "uncover" => ("uncover",vec!["-q".into(),d.clone()]),
+        _ => return Err("Unknown or unsupported binary tool.".into()),
     };
     let id=tool_id.clone();
     tokio::task::spawn_blocking(move || {
         use std::{io::Read,process::Stdio,thread,time::{Duration,Instant}};
         let mut child=command_with_tool_path(program).args(&args).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn()
-            .map_err(|e|format!("Could not start {program}: {e}. Install it first and ensure its executable is on PATH."))?;
+            .map_err(|e|format!("Could not start {program}: {e}. Install the official binary first."))?;
         let stdout=child.stdout.take().ok_or("Could not capture tool output")?;
         let stderr=child.stderr.take().ok_or("Could not capture tool errors")?;
-        let out_thread=thread::spawn(move || { let mut b=Vec::new(); let _=stdout.take(500_000).read_to_end(&mut b); String::from_utf8_lossy(&b).to_string() });
-        let err_thread=thread::spawn(move || { let mut b=Vec::new(); let _=stderr.take(500_000).read_to_end(&mut b); String::from_utf8_lossy(&b).to_string() });
+        let out_thread=thread::spawn(move || {let mut b=Vec::new();let _=stdout.take(500_000).read_to_end(&mut b);String::from_utf8_lossy(&b).to_string()});
+        let err_thread=thread::spawn(move || {let mut b=Vec::new();let _=stderr.take(500_000).read_to_end(&mut b);String::from_utf8_lossy(&b).to_string()});
         let started=Instant::now();
         let status=loop {
-            if let Some(status)=child.try_wait().map_err(|e|e.to_string())? { break status; }
-            if started.elapsed()>Duration::from_secs(90) { let _=child.kill(); let _=child.wait(); return Err("Tool exceeded the 90-second execution limit.".into()); }
+            if let Some(s)=child.try_wait().map_err(|e|e.to_string())? {break s;}
+            if started.elapsed()>Duration::from_secs(90) {let _=child.kill();let _=child.wait();return Err("Tool exceeded the 90-second execution limit.".into());}
             thread::sleep(Duration::from_millis(100));
         };
         let stdout=out_thread.join().unwrap_or_else(|_|"Output reader failed".into());
