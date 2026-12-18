@@ -287,7 +287,8 @@ async fn install_prebuilt_release(tool_id:&str)->Result<Value,String>{
     let assets=release.get("assets").and_then(Value::as_array).ok_or("Upstream release has no downloadable assets.")?;
     let asset=assets.iter().find(|a|{
         let n=a.get("name").and_then(Value::as_str).unwrap_or("").to_ascii_lowercase();
-        n.ends_with(".zip") && n.contains(os) && (n.contains("amd64")||n.contains("x86_64"))
+        let archive_ok=if tool_id=="gau" && os=="linux"{n.ends_with(".tar.gz")}else{n.ends_with(".zip")};
+        archive_ok && n.contains(os) && (n.contains("amd64")||n.contains("x86_64"))
     }).ok_or_else(||format!("No official {os} x86_64 ZIP asset was published for {tool_id}."))?;
     let name=asset.get("name").and_then(Value::as_str).unwrap_or("release.zip");
     let url=asset.get("browser_download_url").and_then(Value::as_str).ok_or("Release asset has no download URL.")?;
@@ -297,7 +298,9 @@ async fn install_prebuilt_release(tool_id:&str)->Result<Value,String>{
     std::fs::write(&archive_path,&bytes).map_err(|e|format!("Could not save temporary release archive: {e}"))?;
     let mut extract_dir=std::env::temp_dir();extract_dir.push(format!("archivex-{tool_id}-extract"));
     let _=std::fs::remove_dir_all(&extract_dir);std::fs::create_dir_all(&extract_dir).map_err(|e|e.to_string())?;
-    let extraction=if cfg!(target_os="windows"){
+    let extraction=if name.ends_with(".tar.gz"){
+        std::process::Command::new("tar").arg("-xzf").arg(&archive_path).arg("-C").arg(&extract_dir).status()
+    }else if cfg!(target_os="windows"){
         std::process::Command::new("powershell").args(["-NoProfile","-NonInteractive","-Command","Expand-Archive -LiteralPath $args[0] -DestinationPath $args[1] -Force"]).arg(&archive_path).arg(&extract_dir).status()
     }else{
         std::process::Command::new("unzip").arg("-q").arg("-o").arg(&archive_path).arg("-d").arg(&extract_dir).status()
