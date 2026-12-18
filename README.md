@@ -1,42 +1,52 @@
 # ArchiveX
 
-ArchiveX is an open-source OSINT desktop workstation built with Rust, Tauri and TypeScript. It brings public-source research, established third-party OSINT engines and local investigation management into one interface.
+ArchiveX is an open-source OSINT desktop workstation built with Rust, Tauri and TypeScript. The interface is centered on installing and running established open-source tools hosted on GitHub, with local investigation management.
 
-## Built-in modules
+## Main workspace
 
-- Internet Archive availability and CDX historical snapshot search.
-- Username checks against a small set of public platform APIs.
-- Domain intelligence: DNS, RDAP, certificate transparency, SPF, DMARC and MX records.
-- Public IP intelligence with private/reserved IP rejection.
-- SHA-256 reputation lookup through CIRCL hashlookup.
-- GitHub public profile and repository intelligence.
-- Local file hashing, file signature detection and image EXIF extraction.
+- GitHub Tools: install, detect and run supported upstream tools locally.
 - Local SQLite investigation cases, findings and JSON/CSV export.
+- JSON-based HTTPS provider plugin registry.
 - Optional authenticated local API bound to 127.0.0.1.
-- JSON HTTPS provider plugins with response-size and private-network protections.
 
-## Integrated open-source OSINT engines
+The previous built-in Web Archive, Username Discovery, Domain Intelligence, IP Intelligence, SHA-256 Reputation, GitHub Profile Intelligence and File Analysis pages have been removed from the main interface.
 
-The OSINT Toolchain page detects and runs these independently installed tools as local child processes:
+## GitHub tool manager
 
-| Project | Purpose | Upstream licence |
-|---|---|---|
-| [Sherlock](https://github.com/sherlock-project/sherlock) | Username search | MIT |
-| [Maigret](https://github.com/soxoj/maigret) | Username research and reports | MIT |
-| [Holehe](https://github.com/megadose/holehe) | Public email-registration signals | GPL-3.0 |
-| [theHarvester](https://github.com/laramies/theHarvester) | Public domain/email/host collection | GPL-2.0 |
-| [Subfinder](https://github.com/projectdiscovery/subfinder) | Passive subdomain discovery | MIT |
-| [OWASP Amass](https://github.com/owasp-amass/amass) | Attack-surface mapping | Review upstream licensing before distribution |
+The tool manager supports fixed installation commands and fixed argument mappings; it does not accept arbitrary shell commands.
 
-ArchiveX does not bundle or copy these projects' source code. Install them separately using the commands shown in the tool manager. Their own licences, dependencies, update cycles and terms continue to apply. Amass licensing and distribution terms must be reviewed against the exact upstream version used.
+| Tool | Purpose | Upstream | Licence |
+|---|---|---|---|
+| Sherlock | Username search across public websites | https://github.com/sherlock-project/sherlock | MIT |
+| Maigret | Username research and reports | https://github.com/soxoj/maigret | MIT |
+| Holehe | Public email-registration signals | https://github.com/megadose/holehe | GPL-3.0 |
+| theHarvester | Public domain/email/host collection | https://github.com/laramies/theHarvester | GPL-2.0 |
+| Subfinder | Passive subdomain discovery | https://github.com/projectdiscovery/subfinder | MIT |
+| ProjectDiscovery httpx | HTTP probing for a supplied host | https://github.com/projectdiscovery/httpx | MIT |
+| dnsx | DNS resolution | https://github.com/projectdiscovery/dnsx | MIT |
+| Katana | Web crawling | https://github.com/projectdiscovery/katana | MIT |
+| gau | Known URL collection from public sources | https://github.com/lc/gau | MIT |
+| waybackurls | Internet Archive URL collection | https://github.com/tomnomnom/waybackurls | MIT |
 
-Each adapter uses a fixed executable and argument mapping; ArchiveX does not accept arbitrary shell commands. Tool execution has a 90-second limit and captured output is capped at 1 MB. Tools must be installed and available on the system PATH. Availability detection is best-effort; some tools may use different version flags on particular platforms.
+### Installation prerequisites
 
-## Privacy and safety
+- Go is required for Subfinder, httpx, dnsx, Katana, gau and waybackurls. Install Go from https://go.dev/dl/.
+- pipx is required for Sherlock, Maigret, Holehe and theHarvester. Install Python and pipx using the official instructions at https://pipx.pypa.io/stable/installation/.
+- Restart ArchiveX after installing Go or pipx so the application can detect updated environment variables.
+- ArchiveX runs fixed upstream install commands and shows installation output. Go binaries are installed to the Go bin directory; pipx manages isolated Python environments.
+- Installation requires an internet connection and may take several minutes. Upstream projects may change their packaging or installation commands.
 
-Cases are stored locally in the operating system's application data directory. No cloud case synchronization or telemetry is included. External lookups send query data to the selected provider or installed tool. Email-registration checks can reveal that an address is being investigated to third-party services. Use only with a legitimate basis.
+Tool execution has a 90-second limit and captured output is capped. Installer execution has a five-minute limit. Availability detection is best-effort and checks for the executable on PATH and common Go/pipx binary directories.
 
-ArchiveX does not download, index, display or distribute raw stolen credential dumps. Password checks, where present in older builds, use the Pwned Passwords k-anonymity protocol; do not enter a password you still use. Results from public sources can be incomplete, stale or inaccurate. A username match does not establish identity.
+ArchiveX does not bundle or copy these projects' source code. Their own licences, dependencies, update cycles and terms continue to apply. Review upstream licences and usage terms before use.
+
+## Privacy and authorized use
+
+Cases are stored locally in the operating system's application data directory. No cloud case synchronization or telemetry is included. External lookups send query data to the selected provider or installed tool. Email-registration checks can reveal investigation queries to third-party services. Use only with a legitimate basis.
+
+Only run crawlers, HTTP probes and reconnaissance tools against systems you own or are explicitly authorized to assess. Respect rate limits, site terms and applicable law. Public-source results can be incomplete, stale or inaccurate. A username match does not establish identity.
+
+ArchiveX does not download, index, display or distribute raw stolen credential dumps.
 
 ## Build from source
 
