@@ -201,3 +201,14 @@ function render(tab:Tab){
  else {title.textContent="About ArchiveX";document.querySelectorAll<HTMLButtonElement>("nav button").forEach(b=>b.classList.toggle("active",b.dataset.tab==="about"));view.innerHTML='<div class="intro"><label>OPEN SOURCE / LOCAL FIRST</label><h2>ArchiveX tool workspace</h2><p>Install and run independent open-source intelligence tools from GitHub. Tool execution is local; external lookups contact their respective providers.</p></div><div class="sources"><article><b>GitHub-hosted tools</b><p>ArchiveX installs selected upstream projects through their official package installation methods. Each tool remains separately licensed and maintained.</p><a href="https://github.com/projectdiscovery" target="_blank" rel="noreferrer">ProjectDiscovery ↗</a></article><article><b>Local investigations</b><p>Cases and findings are stored in the local SQLite database. Export records as JSON or CSV.</p></article><article><b>Plugin registry</b><p>Extend ArchiveX with local JSON manifests for HTTPS-based public data providers.</p></article><article><b>Safety and attribution</b><p>Only run scans against systems you own or are authorized to assess. Public-source results can be incomplete or misleading; verify findings independently.</p></article></div>';}
 }
 document.querySelectorAll<HTMLButtonElement>("nav button").forEach(b=>b.addEventListener("click",()=>render(b.dataset.tab as Tab)));render("osint");
+
+/* Restrict clipboard operations inside the ArchiveX webview. This is a UI deterrent, not data-loss prevention. */
+for(const eventName of ["copy","cut","paste"]){
+ root.addEventListener(eventName,event=>{event.preventDefault();event.stopPropagation();},true);
+}
+root.addEventListener("contextmenu",event=>event.preventDefault(),true);
+root.addEventListener("keydown",event=>{
+ const key=event.key.toLowerCase();
+ if((event.ctrlKey||event.metaKey)&&["c","x","v","insert"].includes(key)){event.preventDefault();event.stopPropagation();}
+ if(event.shiftKey&&event.key==="Insert"){event.preventDefault();event.stopPropagation();}
+},true);
