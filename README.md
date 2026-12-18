@@ -23,7 +23,6 @@ The tool manager uses fixed tool IDs and argument mappings; it does not accept a
 | ProjectDiscovery httpx | HTTP metadata collection | https://github.com/projectdiscovery/httpx | MIT |
 | dnsx | DNS resolution | https://github.com/projectdiscovery/dnsx | MIT |
 | Katana | Authorized website crawling | https://github.com/projectdiscovery/katana | MIT |
-| gau | Historical/public URL collection | https://github.com/lc/gau | MIT |
 | URLFinder | Public URL discovery | https://github.com/projectdiscovery/urlfinder | MIT |
 | tlsx | TLS certificate/protocol metadata | https://github.com/projectdiscovery/tlsx | MIT |
 | Uncover | Public security search engines; provider keys may be required | https://github.com/projectdiscovery/uncover | MIT |
