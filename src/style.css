@@ -102,3 +102,19 @@ button:focus-visible,a:focus-visible{outline:2px solid var(--accent-strong);outl
 @media(max-width:760px){aside{width:205px}main{margin-left:205px;padding:18px}body{min-width:650px}.data-row{grid-template-columns:1fr;gap:3px}}
 @media(max-width:1050px){.tool-grid{grid-template-columns:1fr}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
+
+
+/* GitHub tool controls: consistent sizing and stable install feedback */
+.tool-install{
+ display:flex;align-items:center;justify-content:center;width:100%;min-height:40px;
+ margin:0 0 11px;padding:0 14px;background:#31543a;border:1px solid #789879;
+ color:#f4f8f2;font:600 10px "JetBrains Mono",monospace;letter-spacing:.35px;
+ cursor:pointer;border-radius:0;text-align:center
+}
+.tool-install:hover:not(:disabled){background:#3b6545;border-color:#a1c99e}
+.tool-install:disabled{opacity:.62;cursor:wait}
+.tool-run{max-width:none;width:100%}
+.tool-run input{flex:1}
+.tool-output{min-height:54px;max-height:250px;overflow:auto;overflow-wrap:anywhere}
+.tool-output.tool-error{border-color:#98665e;color:#f0b8ae;background:#241a17}
+.tool-toolbar button:disabled{opacity:.65;cursor:wait}
