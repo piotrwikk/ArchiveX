@@ -109,7 +109,8 @@ async function renderOsintTools(){
    const titleEl=document.createElement("b");titleEl.textContent=tool.name;
    const state=document.createElement("span");state.className=tool.available?"tool-ready":"tool-missing";state.textContent=tool.available?"INSTALLED":"NOT INSTALLED";
    top.append(titleEl,state);
-   const desc=document.createElement("p");desc.textContent=tool.category+" · "+tool.description;\n   const source=document.createElement("a");source.href=tool.project_url;source.target="_blank";source.rel="noreferrer";source.textContent="UPSTREAM SOURCE ↗ · "+tool.license;source.className="tool-source";
+   const desc=document.createElement("p");desc.textContent=tool.category+" · "+tool.description;
+   const source=document.createElement("a");source.href=tool.project_url;source.target="_blank";source.rel="noreferrer";source.textContent="UPSTREAM SOURCE ↗ · "+tool.license;source.className="tool-source";
    const form=document.createElement("form");form.className="tool-run";
    const input=document.createElement("input");input.required=true;input.placeholder=tool.category==="Username"?"username":tool.category==="Email"?"name@example.com":"example.com";
    const button=document.createElement("button");button.textContent="RUN TOOL";button.disabled=!tool.available;
