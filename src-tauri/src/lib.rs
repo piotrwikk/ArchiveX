@@ -5,6 +5,32 @@ use tauri::{AppHandle, Manager};
 use url::Url;
 
 #[derive(Serialize)]
+fn http_client(seconds:u64)->Result<reqwest::Client,String>{
+    reqwest::Client::builder().timeout(Duration::from_secs(seconds)).user_agent("ArchiveX/0.3.0").build().map_err(|e|e.to_string())
+}
+fn private_ip(ip:IpAddr)->bool{
+    match ip{
+        IpAddr::V4(v)=>v.is_private()||v.is_loopback()||v.is_link_local()||v.is_unspecified()||v.is_broadcast()||v.is_multicast(),
+        IpAddr::V6(v)=>v.is_loopback()||v.is_unspecified()||v.is_unique_local()||v.is_unicast_link_local()||v.is_multicast()
+    }
+}
+fn domain_name(input:&str)->Result<String,String>{
+    let p=Url::parse(&format!("https://{}",input.trim().trim_end_matches('.'))).map_err(|_|"Invalid domain name.")?;
+    let h=p.host_str().ok_or("Missing hostname")?.to_lowercase();
+    if h.parse::<IpAddr>().is_ok()||h=="localhost"||h.ends_with(".local")||!h.contains('.')||h.len()>253{return Err("Enter a public DNS domain name.".into());}
+    if h.chars().any(|c|!(c.is_ascii_alphanumeric()||c=='.'||c=='-'))||h.split('.').any(|label|label.is_empty()||label.len()>63||label.starts_with('-')||label.ends_with('-')){return Err("Invalid domain characters.".into());}
+    Ok(h)
+}
+async fn dns_query(domain:&str,kind:&str)->Value{
+    let c=match http_client(12){Ok(c)=>c,Err(e)=>return serde_json::json!({"error":e})};
+    let u=match Url::parse_with_params("https://cloudflare-dns.com/dns-query",&[("name",domain),("type",kind)]){Ok(u)=>u,Err(e)=>return serde_json::json!({"error":e.to_string()})};
+    match c.get(u).header("accept","application/dns-json").send().await{
+        Ok(r)if r.status().is_success()=>r.json::<Value>().await.unwrap_or(Value::Null),
+        Ok(r)=>serde_json::json!({"error":format!("HTTP {}",r.status())}),
+        Err(e)=>serde_json::json!({"error":e.to_string()})
+    }
+}
+
 struct ArchiveResponse { availability: Value, snapshots: Vec<Value> }
 
 fn safe_url(input: &str) -> Result<String, String> {
