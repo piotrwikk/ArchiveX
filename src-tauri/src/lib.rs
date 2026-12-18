@@ -256,8 +256,8 @@ fn command_with_tool_path(program: &str) -> std::process::Command {
     let mut command = std::process::Command::new(program);
     let mut paths: Vec<std::path::PathBuf> = std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default()).collect();
     if let Some(home) = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE")) {
-        paths.push(std::path::PathBuf::from(home).join("go").join("bin"));
-        paths.push(std::path::PathBuf::from(home).join(".local").join("bin"));
+        paths.push(std::path::PathBuf::from(&home).join("go").join("bin"));
+        paths.push(std::path::PathBuf::from(&home).join(".local").join("bin"));
     }
     if let Ok(path) = std::env::join_paths(paths) { command.env("PATH", path); }
     command
