@@ -36,7 +36,7 @@ function renderStructured(el:HTMLElement,value:unknown){
  else if(value&&typeof value==="object")Object.entries(value as Record<string,unknown>).forEach(([k,v])=>add(el,k,v));
  else el.textContent=String(value);
 }
-function extraPage(tab:Tab,kicker:string,heading:string,description:string,field:string,button:string,note:string,task:(v:string)=>Promise<unknown>){
+function extraPage(tab:string,kicker:string,heading:string,description:string,field:string,button:string,note:string,task:(v:string)=>Promise<unknown>){
  document.querySelectorAll<HTMLButtonElement>("nav button").forEach(b=>b.classList.toggle("active",b.dataset.tab===tab));title.textContent=heading;
  view.innerHTML='<div class="intro"><label>'+kicker+'</label><h2>'+heading+'</h2><p>'+description+'</p></div><form id="extra-form"><b>SEARCH VALUE</b><input id="extra-value" placeholder="'+field+'" required><div class="row"><button>'+button+'</button></div><small>'+note+'</small></form><div id="results" class="results">Waiting for input.</div>';
  document.querySelector<HTMLFormElement>("#extra-form")!.addEventListener("submit",e=>{e.preventDefault();const v=document.querySelector<HTMLInputElement>("#extra-value")!.value.trim(),el=document.querySelector<HTMLElement>("#results")!;el.textContent="Querying public sources...";void task(v).then(async x=>{renderStructured(el,x);if(activeCaseId!==null){await invoke("case_add_finding",{caseId:activeCaseId,kind:tab,title:heading,detail:JSON.stringify(x),sourceUrl:null});}}).catch(x=>{el.textContent=String(x);el.className="results error";});});
