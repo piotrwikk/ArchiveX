@@ -164,7 +164,7 @@ async function renderOsintTools(){
     });
     form.addEventListener("submit",async e=>{
      e.preventDefault();if(runButton.disabled)return;
-     runButton.disabled=true;installButton.disabled=true;runButton.textContent="RUNNING…";output.classList.remove("tool-error");output.textContent="Executing locally. This may take up to 90 seconds.";
+     runButton.disabled=true;installButton.disabled=true;runButton.textContent="RUNNING…";output.classList.remove("tool-error");output.textContent="Executing locally using the selected scan profile.";
      try{
       const result=await invoke<{success:boolean,exit_code:number|null,findings:any[],match_count:number,stdout:string,stderr:string,duration_ms:number,profile:string,note:string}>("run_osint_tool",{toolId:tool.id,input:input.value.trim(),profile:(document.querySelector<HTMLSelectElement>("#scan-profile")?.value||"quick")});
       renderToolResult(output,result);
@@ -190,6 +190,7 @@ async function renderOsintTools(){
   batchResults.replaceChildren();
   const heading=document.createElement("p");heading.textContent="Enola and Maigret are running concurrently. Results appear as each tool finishes.";batchResults.append(heading);
   const tasks=availableTools.filter(t=>t.available);
+  heading.textContent=(tasks.map(t=>t.name).join(" and ")||"Available tools")+" are running concurrently. Results appear as each tool finishes.";
   const cards=tasks.map(t=>{const card=document.createElement("section");card.className="batch-card";const h=document.createElement("b");h.textContent=t.name+" · RUNNING";const body=document.createElement("div");body.className="batch-card-body";body.textContent="Waiting for result…";card.append(h,body);batchResults.append(card);return {tool:t,card,h,body};});
   await Promise.all(cards.map(async item=>{
    try{
