@@ -330,18 +330,13 @@ async fn install_osint_tool(tool_id: String) -> Result<Value,String> {
         "maigret" => ("pipx".into(),vec!["install".into(),"--pip-args=--only-binary=:all:".into(),"maigret".into()]),
         "holehe" => ("pipx".into(),vec!["install".into(),"--pip-args=--only-binary=:all:".into(),"holehe".into()]),
         "theharvester" => ("pipx".into(),vec!["install".into(),"--pip-args=--only-binary=:all:".into(),"theHarvester".into()]),
-        "subfinder" => ("go".into(),vec!["install".into(),"github.com/projectdiscovery/subfinder/v2/cmd/subfinder@latest".into()]),
-        "httpx" => ("go".into(),vec!["install".into(),"github.com/projectdiscovery/httpx/cmd/httpx@latest".into()]),
-        "dnsx" => ("go".into(),vec!["install".into(),"github.com/projectdiscovery/dnsx/cmd/dnsx@latest".into()]),
-        "katana" => ("go".into(),vec!["install".into(),"github.com/projectdiscovery/katana/cmd/katana@latest".into()]),
-        "gau" => ("go".into(),vec!["install".into(),"github.com/lc/gau/v2/cmd/gau@latest".into()]),
         "waybackurls" => return Err("The upstream project does not publish a supported prebuilt release. ArchiveX will not build it from source.".into()),
         _ => return Err("Unknown or unsupported GitHub tool.".into()),
     };
     tokio::task::spawn_blocking(move || {
         use std::{io::Read,process::Stdio,thread,time::{Duration,Instant}};
         let mut child=command_with_tool_path(&program).args(&args).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn()
-            .map_err(|e| if program=="go" { format!("Go is required for this tool. Install Go from https://go.dev/dl/ and restart ArchiveX. Details: {e}") } else { format!("pipx is required for this tool. Install pipx first, then restart ArchiveX. Details: {e}") })?;
+            .map_err(|e| format!("pipx is required for this tool. Install pipx first, then restart ArchiveX. Details: {e}"))?;
         let stdout=child.stdout.take().ok_or("Could not capture installer output")?;
         let stderr=child.stderr.take().ok_or("Could not capture installer errors")?;
         let out_thread=thread::spawn(move || {let mut b=Vec::new();let _=stdout.take(200_000).read_to_end(&mut b);String::from_utf8_lossy(&b).to_string()});
