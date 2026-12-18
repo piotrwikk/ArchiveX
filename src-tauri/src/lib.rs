@@ -322,11 +322,17 @@ async fn install_osint_tool(tool_id: String) -> Result<Value,String> {
     install_prebuilt_release(&tool_id).await
 }
 #[tauri::command]
-async fn run_osint_tool(tool_id: String, input: String) -> Result<Value,String> {
+async fn run_osint_tool(tool_id: String, input: String, profile: String) -> Result<Value,String> {
     let username=input.trim().to_string();
     if username.is_empty() || username.len()>64 || !username.chars().all(|c|c.is_ascii_alphanumeric()||matches!(c,'_'|'-'|'.')) {
         return Err("Enter a username containing only letters, numbers, dots, underscores or hyphens (maximum 64 characters).".into());
     }
+    let scan_profile=match profile.as_str() {
+        "quick"=>"quick",
+        "balanced"=>"balanced",
+        "deep"=>"deep",
+        _=>return Err("Choose a supported scan profile: quick, balanced or deep.".into()),
+    }.to_string();
     let id=tool_id.clone();
     tokio::task::spawn_blocking(move || {
         use std::{io::Read,process::Stdio,thread,time::{Duration,Instant}};
@@ -336,17 +342,22 @@ async fn run_osint_tool(tool_id: String, input: String) -> Result<Value,String> 
             "enola"=>{
                 let report=workspace.join("enola-results.json");
                 let program=if cfg!(target_os="windows") {"enola.exe"} else {"enola"};
-                (program.to_string(),vec![username.clone(),"--output".into(),report.to_string_lossy().to_string()],report,Duration::from_secs(180))
+                (program.to_string(),vec![username.clone(),"--output".into(),report.to_string_lossy().to_string()],report,Duration::from_secs(90))
             },
             "maigret" if cfg!(target_os="windows")=>{
                 let report=workspace.join("report");
                 std::fs::create_dir_all(&report).map_err(|e|e.to_string())?;
                 let report_file=report.join(format!("report_{username}_ndjson.json"));
+                let (top_sites,site_timeout,run_timeout)=match scan_profile.as_str() {
+                    "quick"=>("75","5",Duration::from_secs(90)),
+                    "balanced"=>("250","8",Duration::from_secs(180)),
+                    _=>("500","10",Duration::from_secs(300)),
+                };
                 ("maigret_standalone.exe".to_string(),vec![
                     username.clone(),"-J".into(),"ndjson".into(),"-fo".into(),report.to_string_lossy().to_string(),
-                    "--no-color".into(),"--no-progressbar".into(),"--no-recursion".into(),"--top-sites".into(),"500".into(),
-                    "--timeout".into(),"15".into(),"--retries".into(),"1".into()
-                ],report_file,Duration::from_secs(300))
+                    "--no-color".into(),"--no-progressbar".into(),"--no-recursion".into(),"--print-errors".into(),
+                    "--top-sites".into(),top_sites.into(),"--timeout".into(),site_timeout.into(),"--retries".into(),"0".into()
+                ],report_file,run_timeout)
             },
             "maigret"=>return Err("Maigret's standalone executable is currently published for Windows only. Use Enola on Linux.".into()),
             _=>return Err("Unknown or unsupported username OSINT tool.".into()),
@@ -371,16 +382,59 @@ async fn run_osint_tool(tool_id: String, input: String) -> Result<Value,String> 
             if started.elapsed()>timeout {let _=child.kill();let _=child.wait();let _=std::fs::remove_dir_all(&workspace);return Err(format!("Username search exceeded the {}-second safety limit.",timeout.as_secs()));}
             thread::sleep(Duration::from_millis(100));
         };
-        let mut stdout=out_thread.join().unwrap_or_else(|_|"Output reader failed".into());
+        let stdout=out_thread.join().unwrap_or_else(|_|"Output reader failed".into());
         let stderr=err_thread.join().unwrap_or_else(|_|"Error reader failed".into());
+        let mut findings:Vec<Value>=Vec::new();
         if report_path.exists() {
             let metadata=std::fs::metadata(&report_path).map_err(|e|e.to_string())?;
             if metadata.len()>5_000_000 {let _=std::fs::remove_dir_all(&workspace);return Err("Structured report exceeded the 5 MB safety limit.".into());}
             let report=std::fs::read_to_string(&report_path).map_err(|e|e.to_string())?;
-            stdout.push_str("\n\nSTRUCTURED REPORT\n");stdout.push_str(&report);
+            if id=="enola" {
+                let rows:Vec<Value>=serde_json::from_str(&report).map_err(|e|format!("Enola produced an invalid JSON report: {e}"))?;
+                for row in rows {
+                    if row.get("found").and_then(Value::as_bool)==Some(true) {
+                        findings.push(serde_json::json!({
+                            "site":row.get("title").cloned().unwrap_or(Value::Null),
+                            "profile_url":row.get("url").cloned().unwrap_or(Value::Null),
+                            "verdict":"Account candidate",
+                            "confidence":"not graded by Enola",
+                            "evidence":{},
+                            "source":"Enola",
+                            "identity_link":"not assessed"
+                        }));
+                    }
+                }
+            } else {
+                for (line_no,line) in report.lines().enumerate() {
+                    if line.trim().is_empty(){continue;}
+                    let row:Value=serde_json::from_str(line).map_err(|e|format!("Maigret report line {} is invalid: {e}",line_no+1))?;
+                    let state=row.pointer("/status/status").and_then(Value::as_str).unwrap_or("");
+                    let similar=row.get("is_similar").and_then(Value::as_bool).unwrap_or(false);
+                    if state.eq_ignore_ascii_case("claimed") || similar {
+                        findings.push(serde_json::json!({
+                            "site":row.get("sitename").cloned().unwrap_or(Value::Null),
+                            "profile_url":row.get("url_user").cloned().unwrap_or(Value::Null),
+                            "verdict":if similar {"Similar-name candidate"} else {"Account candidate"},
+                            "confidence":row.pointer("/status/confidence").cloned().unwrap_or(Value::Null),
+                            "evidence":row.pointer("/status/ids").cloned().unwrap_or(serde_json::json!({})),
+                            "http_status":row.get("http_status").cloned().unwrap_or(Value::Null),
+                            "check_type":row.pointer("/site/checkType").cloned().unwrap_or(Value::Null),
+                            "similar_name":similar,
+                            "source":"Maigret",
+                            "identity_link":"not assessed"
+                        }));
+                    }
+                }
+            }
         }
         let _=std::fs::remove_dir_all(&workspace);
-        Ok(serde_json::json!({"tool":id,"username":username,"success":status.success(),"exit_code":status.code(),"stdout":stdout,"stderr":stderr,"duration_ms":started.elapsed().as_millis(),"note":"A matching username is a lead, not proof that profiles belong to the same person."}))
+        let match_count=findings.len();
+        Ok(serde_json::json!({
+            "tool":id,"username":username,"profile":scan_profile,"success":status.success(),
+            "exit_code":status.code(),"findings":findings,"match_count":match_count,
+            "stdout":stdout,"stderr":stderr,"duration_ms":started.elapsed().as_millis(),
+            "note":"Account existence is separate from real-world identity. Verify each profile independently; low-confidence and similar-name results are leads only."
+        }))
     }).await.map_err(|e|e.to_string())?
 }
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
