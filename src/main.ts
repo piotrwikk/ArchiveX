@@ -81,7 +81,15 @@ async function renderCases(){
   toolbar.append(exportJson,exportCsv,stop);detail.append(heading,toolbar);
   const panel=document.createElement("div");panel.className="results";
   if(!rows.length)panel.textContent="This case has no findings yet. Run a lookup while this case is active to save its result.";
-  for(const r of rows){const article=document.createElement("article"),body=document.createElement("div"),b=document.createElement("b"),p=document.createElement("p"),pre=document.createElement("pre");b.textContent=r.title;p.textContent=r.kind+" · "+r.created_at;pre.textContent=r.detail;body.append(b,p,pre);if(r.source_url){const a=document.createElement("a");a.href=r.source_url;a.target="_blank";a.rel="noreferrer";a.textContent="Open source";body.append(a);}article.append(body);panel.append(article);}
+  for(const r of rows){
+   const article=document.createElement("article"),body=document.createElement("div"),b=document.createElement("b"),p=document.createElement("p"),pre=document.createElement("pre");
+   b.textContent=r.title;p.textContent=r.kind+" · "+r.created_at;
+   let parsed:any=null;try{parsed=JSON.parse(r.detail);}catch{}
+   if(parsed&&Array.isArray(parsed.findings)){const structured=document.createElement("div");renderToolResult(structured,parsed);body.append(b,p,structured);}
+   else{pre.textContent=r.detail;body.append(b,p,pre);}
+   if(r.source_url){const a=document.createElement("a");a.href=r.source_url;a.target="_blank";a.rel="noreferrer";a.textContent="Open source";body.append(a);}
+   article.append(body);panel.append(article);
+  }
   detail.append(panel);
  };
  document.querySelector<HTMLFormElement>("#case-form")!.addEventListener("submit",async e=>{e.preventDefault();activeCaseId=await invoke<number>("case_create",{title:document.querySelector<HTMLInputElement>("#case-title")!.value});await refresh();const cs=await invoke<{id:number,title:string}[]>("case_list");const created=cs.find(c=>c.id===activeCaseId);if(created)await showCase(created);});
