@@ -138,7 +138,7 @@ async function renderOsintTools(){
     top.append(titleEl,state);
     const desc=document.createElement("p");desc.textContent=tool.category+" · "+tool.description;
     const source=document.createElement("a");source.href=tool.project_url;source.target="_blank";source.rel="noreferrer";source.textContent="UPSTREAM PROJECT · "+tool.license;source.className="tool-source";
-    const output=document.createElement("pre");output.className="tool-output";output.setAttribute("aria-live","polite");output.textContent=tool.available?"Ready.":"Not installed.";
+    const output=document.createElement("div");output.className="tool-output";output.setAttribute("aria-live","polite");output.textContent=tool.available?"Ready.":"Not installed.";
     const installButton=document.createElement("button");installButton.type="button";installButton.className="tool-install";installButton.textContent=tool.available?"REINSTALL / UPDATE":"INSTALL TOOL";installButton.disabled=tool.install_method==="manual";
     const form=document.createElement("form");form.className="tool-run";
     const input=document.createElement("input");input.required=true;input.placeholder="username";
