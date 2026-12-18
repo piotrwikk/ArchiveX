@@ -1,55 +1,56 @@
 # ArchiveX
 
-ArchiveX is an open-source OSINT desktop workstation built with Rust, Tauri and TypeScript. The redesign is being developed on the `redesign` branch and is not a release.
+ArchiveX is an open-source OSINT desktop workstation built with Rust, Tauri and TypeScript. It brings public-source research, established third-party OSINT engines and local investigation management into one interface.
 
-## Current development modules
-- Username discovery across a curated set of public profile URLs. A possible match is not proof of identity.
-- Domain intelligence: DNS A/AAAA/MX/NS/TXT/CAA records through Cloudflare DNS over HTTPS, RDAP registration data and certificate transparency via crt.sh.
-- Public IP intelligence: network, ASN and approximate geolocation context via ipwho.is. Private and reserved IPs are rejected.
-- Internet Archive Availability API and CDX historical snapshots.
-- Email breach notifications through Have I Been Pwned using the user's own API key.
-- Password exposure checks through Pwned Passwords k-anonymity. The raw password is hashed locally; only a five-character hash prefix is sent.
+## Built-in modules
+
+- Internet Archive availability and CDX historical snapshot search.
+- Username checks against a small set of public platform APIs.
+- Domain intelligence: DNS, RDAP, certificate transparency, SPF, DMARC and MX records.
+- Public IP intelligence with private/reserved IP rejection.
 - SHA-256 reputation lookup through CIRCL hashlookup.
-- Local file analysis: SHA-256 hashes, file signature detection and image EXIF metadata extraction. File bytes stay on the device.
-- Local SQLite investigation cases and findings.
-- Local JSON plugin registry for HTTPS API providers; plugins do not execute arbitrary native code.
-- Optional authenticated local HTTP API on 127.0.0.1:8765 with health and domain endpoints.
+- GitHub public profile and repository intelligence.
+- Local file hashing, file signature detection and image EXIF extraction.
+- Local SQLite investigation cases, findings and JSON/CSV export.
+- Optional authenticated local API bound to 127.0.0.1.
+- JSON HTTPS provider plugins with response-size and private-network protections.
 
-## Privacy
-Cases are stored in the operating system's application data directory. No cloud case synchronization or telemetry is included. Provider lookups send the information needed for that query to the named provider. ArchiveX does not download, index, display or distribute raw stolen credential dumps. Do not enter a password you still use.
+## Integrated open-source OSINT engines
 
-## Plugins
-Place a JSON manifest named `<id>.json` in the ArchiveX application configuration directory under `plugins/`. Example:
+The OSINT Toolchain page detects and runs these independently installed tools as local child processes:
 
-```json
-{
-  "id": "google-dns",
-  "name": "Google Public DNS",
-  "description": "DNS over HTTPS A-record lookup",
-  "category": "DNS",
-  "endpoint": "https://dns.google/resolve",
-  "query_parameter": "name"
-}
-```
+| Project | Purpose | Upstream licence |
+|---|---|---|
+| [Sherlock](https://github.com/sherlock-project/sherlock) | Username search | MIT |
+| [Maigret](https://github.com/soxoj/maigret) | Username research and reports | MIT |
+| [Holehe](https://github.com/megadose/holehe) | Public email-registration signals | GPL-3.0 |
+| [theHarvester](https://github.com/laramies/theHarvester) | Public domain/email/host collection | GPL-2.0 |
+| [Subfinder](https://github.com/projectdiscovery/subfinder) | Passive subdomain discovery | MIT |
+| [OWASP Amass](https://github.com/owasp-amass/amass) | Attack-surface mapping | Review upstream licensing before distribution |
 
-Plugins require HTTPS, block local/private targets and limit responses to 1 MB. Only install manifests you trust. This first plugin interface supports HTTPS GET providers with a configurable query parameter; it does not run arbitrary code.
+ArchiveX does not bundle or copy these projects' source code. Install them separately using the commands shown in the tool manager. Their own licences, dependencies, update cycles and terms continue to apply. Amass licensing and distribution terms must be reviewed against the exact upstream version used.
 
-## Local API
-Start the API from the Developer / Local API module. It binds to localhost and creates a temporary bearer token. Endpoints: `GET /api/v1/health` and `POST /api/v1/domain` with JSON `{"domain":"example.com"}`. The token is regenerated when ArchiveX restarts.
+Each adapter uses a fixed executable and argument mapping; ArchiveX does not accept arbitrary shell commands. Tool execution has a 90-second limit and captured output is capped at 1 MB. Tools must be installed and available on the system PATH. Availability detection is best-effort; some tools may use different version flags on particular platforms.
+
+## Privacy and safety
+
+Cases are stored locally in the operating system's application data directory. No cloud case synchronization or telemetry is included. External lookups send query data to the selected provider or installed tool. Email-registration checks can reveal that an address is being investigated to third-party services. Use only with a legitimate basis.
+
+ArchiveX does not download, index, display or distribute raw stolen credential dumps. Password checks, where present in older builds, use the Pwned Passwords k-anonymity protocol; do not enter a password you still use. Results from public sources can be incomplete, stale or inaccurate. A username match does not establish identity.
 
 ## Build from source
+
 Requirements: Node.js 20+, Rust stable and Tauri 2 platform prerequisites.
 
 ```sh
 npm install
+npm run build
 npm run tauri dev
 npm run tauri build
 ```
 
-GitHub Actions builds Windows and Linux test packages as workflow artifacts only. The development workflow does not publish releases or prereleases.
+GitHub Actions builds Windows and Linux test packages as workflow artifacts only. The workflow does not publish releases.
 
-## Limitations
-Public data may be incomplete, stale or inaccurate. IP geolocation is approximate, username matches require verification, and missing records do not prove safety. Use only for lawful research and systems or accounts you are authorized to investigate.
+## Licence
 
-## License
-MIT. See [LICENSE](LICENSE).
+ArchiveX application code: MIT. See [LICENSE](LICENSE). Third-party tools remain separately licensed by their respective authors.
