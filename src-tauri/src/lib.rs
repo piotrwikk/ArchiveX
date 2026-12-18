@@ -259,8 +259,8 @@ async fn run_osint_tool(tool_id: String, input: String) -> Result<Value,String> 
             .map_err(|e|format!("Could not start {program}: {e}. Install it first and ensure it is on PATH."))?;
         let stdout=child.stdout.take().ok_or("Could not capture tool output")?;
         let stderr=child.stderr.take().ok_or("Could not capture tool errors")?;
-        let out_thread=thread::spawn(move || { let mut b=Vec::new(); let _=stdout.take(1_000_000).read_to_end(&mut b); String::from_utf8_lossy(&b).to_string() });
-        let err_thread=thread::spawn(move || { let mut b=Vec::new(); let _=stderr.take(1_000_000).read_to_end(&mut b); String::from_utf8_lossy(&b).to_string() });
+        let out_thread=thread::spawn(move || { let mut b=Vec::new(); let _=stdout.take(500_000).read_to_end(&mut b); String::from_utf8_lossy(&b).to_string() });
+        let err_thread=thread::spawn(move || { let mut b=Vec::new(); let _=stderr.take(500_000).read_to_end(&mut b); String::from_utf8_lossy(&b).to_string() });
         let started=Instant::now();
         let status=loop {
             if let Some(status)=child.try_wait().map_err(|e|e.to_string())? { break status; }
