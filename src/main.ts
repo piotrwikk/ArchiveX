@@ -118,15 +118,17 @@ function renderToolResult(el:HTMLElement,result:{findings:any[],match_count:numb
 async function renderOsintTools(){
  document.querySelectorAll<HTMLButtonElement>("nav button").forEach(b=>b.classList.toggle("active",b.dataset.tab==="osint"));
  title.textContent="GitHub Tools";
- view.innerHTML='<div class="intro"><label>PUBLIC ACCOUNT INTELLIGENCE</label><h2>Username investigation</h2><p>Fast account discovery and evidence-led profile checks. Search runs locally; source websites receive the queried username. Matches never prove two accounts share an owner.</p></div><form id="batch-run" class="batch-run"><div><b>USERNAME</b><input id="batch-username" placeholder="example_username" maxlength="64" required></div><div><b>SCAN DEPTH</b><select id="scan-profile"><option value="quick">FAST · 75 sites</option><option value="balanced">BALANCED · 250 sites</option><option value="deep">DEEP · 500 sites</option></select></div><button type="submit" id="batch-button">RUN BOTH TOOLS IN PARALLEL</button></form><div id="batch-results" class="batch-results" aria-live="polite"></div><div class="tool-toolbar"><button id="refresh-osint" type="button">CHECK INSTALLATIONS</button><span>Maigret per-site timeout is profile-limited; retries disabled to avoid wasting time.</span></div><div id="osint-list" class="tool-grid">Checking installed tools…</div>';
+ view.innerHTML='<div class="intro"><label>PUBLIC ACCOUNT INTELLIGENCE</label><h2>Username investigation</h2><p>Fast account discovery and evidence-led profile checks. Search runs locally; source websites receive the queried username. Matches never prove two accounts share an owner.</p></div><form id="batch-run" class="batch-run"><div><b>USERNAME</b><input id="batch-username" placeholder="example_username" maxlength="64" required></div><div><b>SCAN DEPTH</b><select id="scan-profile"><option value="quick">FAST · 75 sites</option><option value="balanced">BALANCED · 250 sites</option><option value="deep">DEEP · 500 sites</option></select></div><button type="submit" id="batch-button">RUN AVAILABLE TOOLS IN PARALLEL</button></form><div id="batch-results" class="batch-results" aria-live="polite"></div><div class="tool-toolbar"><button id="refresh-osint" type="button">CHECK INSTALLATIONS</button><span>Maigret per-site timeout is profile-limited; retries disabled to avoid wasting time.</span></div><div id="osint-list" class="tool-grid">Checking installed tools…</div>';
  const list=document.querySelector<HTMLElement>("#osint-list")!;
  const refreshButton=document.querySelector<HTMLButtonElement>("#refresh-osint")!;
  let loading=false;
+ let availableTools:{id:string,name:string,category:string,description:string,executable:string,project_url:string,license:string,install_windows:string,install_linux:string,install_method:string,available:boolean}[]=[];
  const load=async()=>{
   if(loading)return;
   loading=true;refreshButton.disabled=true;refreshButton.textContent="CHECKING…";
   try{
    const tools=await invoke<{id:string,name:string,category:string,description:string,executable:string,project_url:string,license:string,install_windows:string,install_linux:string,install_method:string,available:boolean}[]>("osint_tool_status");
+   availableTools=tools;
    list.replaceChildren();
    for(const tool of tools){
     const card=document.createElement("article");card.className="tool-card";
@@ -187,7 +189,7 @@ async function renderOsintTools(){
   batchButton.disabled=true;batchButton.textContent="RUNNING IN PARALLEL…";
   batchResults.replaceChildren();
   const heading=document.createElement("p");heading.textContent="Enola and Maigret are running concurrently. Results appear as each tool finishes.";batchResults.append(heading);
-  const tasks=tools.filter(t=>t.available);
+  const tasks=availableTools.filter(t=>t.available);
   const cards=tasks.map(t=>{const card=document.createElement("section");card.className="batch-card";const h=document.createElement("b");h.textContent=t.name+" · RUNNING";const body=document.createElement("div");body.className="batch-card-body";body.textContent="Waiting for result…";card.append(h,body);batchResults.append(card);return {tool:t,card,h,body};});
   await Promise.all(cards.map(async item=>{
    try{
@@ -198,7 +200,7 @@ async function renderOsintTools(){
    }catch(err){item.h.textContent=item.tool.name+" · ERROR";item.body.textContent=String(err);}
   }));
   if(!cards.length)batchResults.textContent="Install at least one tool before running a search.";
-  batchButton.disabled=false;batchButton.textContent="RUN BOTH TOOLS IN PARALLEL";
+  batchButton.disabled=false;batchButton.textContent="RUN AVAILABLE TOOLS IN PARALLEL";
  });
 }
 async function renderApi(){
