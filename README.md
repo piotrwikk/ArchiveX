@@ -28,7 +28,9 @@ ArchiveX deliberately focuses on tools that investigate public usernames rather 
 - Tools without a suitable official binary or a clearly compatible licence are excluded instead of being presented as working one-click installs.
 - Installation requires an internet connection. Search results are collected from public third-party websites and may be affected by rate limits, blocks or site changes.
 
-Username searches accept a single public handle. Maigret uses its default top-sites set, with recursion disabled for predictable scope. Enola exports structured JSON. ArchiveX stores output in the active local case when one is selected.
+Username searches accept a single public handle. ArchiveX offers three Maigret scan profiles: Fast (75 sites, 5-second per-site timeout), Balanced (250 sites, 8-second timeout), and Deep (500 sites, 10-second timeout). Retries and recursive username expansion are disabled to reduce delays and avoid uncontrolled expansion. Enola and Maigret can run concurrently from the shared search form.
+
+ArchiveX parses the native reports instead of presenting terminal text as findings. Enola results include the upstream site and profile URL; Maigret results retain the upstream confidence grade, extracted public profile fields, HTTP status and check type. Similar-name candidates are labelled separately. The raw output remains available for auditing. A zero-result scan is not evidence that no account exists: providers can block requests, time out or be missing from the tool database. ArchiveX stores structured output in the active local case when one is selected.
 
 ## Privacy and authorized use
 
