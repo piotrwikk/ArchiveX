@@ -4,7 +4,6 @@ use std::{time::Duration, net::IpAddr, path::PathBuf};
 use tauri::{AppHandle, Manager};
 use url::Url;
 
-#[derive(Serialize)]
 fn http_client(seconds:u64)->Result<reqwest::Client,String>{
     reqwest::Client::builder().timeout(Duration::from_secs(seconds)).user_agent("ArchiveX/0.3.0").build().map_err(|e|e.to_string())
 }
@@ -31,6 +30,7 @@ async fn dns_query(domain:&str,kind:&str)->Value{
     }
 }
 
+#[derive(Serialize)]
 struct ArchiveResponse { availability: Value, snapshots: Vec<Value> }
 
 fn safe_url(input: &str) -> Result<String, String> {
