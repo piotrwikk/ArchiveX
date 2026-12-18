@@ -94,10 +94,31 @@ async function renderPlugins(){
  const load=async()=>{const rows=await invoke<{id:string,name:string,description:string,category:string}[]>("plugin_list");const el=document.querySelector<HTMLElement>("#plugin-list")!;el.innerHTML=rows.map(p=>"<article><div><b>"+esc(p.name)+"</b><p>"+esc(p.category)+" · "+esc(p.description)+"</p></div><form class=\"plugin-query\" data-id=\""+esc(p.id)+"\"><input name=\"q\" placeholder=\"Query\" required><button>RUN</button></form></article>").join("")||"No plugins installed. Add JSON manifests to the app configuration plugins directory.";el.querySelectorAll<HTMLFormElement>(".plugin-query").forEach(f=>f.addEventListener("submit",e=>{e.preventDefault();const q=(new FormData(f).get("q")||"").toString();const out=document.createElement("pre");el.append(out);void invoke("plugin_run",{pluginId:f.dataset.id,query:q}).then(v=>out.textContent=JSON.stringify(v,null,2)).catch(err=>out.textContent=String(err));}));};document.querySelector("#refresh-plugins")!.addEventListener("click",()=>void load());await load();
 }
 
+function renderToolResult(el:HTMLElement,result:{findings:any[],match_count:number,duration_ms:number,profile:string,note:string,stdout?:string,stderr?:string,success:boolean}){
+ el.replaceChildren();
+ const summary=document.createElement("div");summary.className="tool-result-summary";
+ summary.textContent=(result.success?"PROCESS COMPLETED":"PROCESS EXITED WITH ERRORS")+" · "+result.match_count+" account candidates · "+result.duration_ms+" ms · "+String(result.profile||"").toUpperCase();
+ el.append(summary);
+ if(!result.findings?.length){const empty=document.createElement("p");empty.textContent="No account candidates were returned. This is not proof that the username has no accounts; sites may be unavailable, blocked or absent from the tool database.";el.append(empty);}
+ for(const finding of result.findings||[]){
+  const card=document.createElement("article");card.className="finding-card";
+  const head=document.createElement("div");head.className="finding-head";
+  const site=document.createElement("b");site.textContent=String(finding.site||"Unknown site");
+  const confidence=document.createElement("span");confidence.className="finding-confidence";confidence.textContent=String(finding.confidence||"ungraded");
+  head.append(site,confidence);card.append(head);
+  const verdict=document.createElement("p");verdict.textContent=String(finding.verdict||"Candidate")+" · identity ownership not assessed";card.append(verdict);
+  if(finding.profile_url){const link=document.createElement("a");link.href=String(finding.profile_url);link.target="_blank";link.rel="noreferrer";link.textContent=String(finding.profile_url);card.append(link);}
+  const meta=document.createElement("small");meta.textContent="Source: "+String(finding.source||"unknown")+(finding.http_status?" · HTTP "+finding.http_status:"")+(finding.check_type?" · check: "+finding.check_type:"");card.append(meta);
+  if(finding.evidence&&Object.keys(finding.evidence).length){const details=document.createElement("details");const summary=document.createElement("summary");summary.textContent="Extracted public profile evidence";const pre=document.createElement("pre");pre.textContent=JSON.stringify(finding.evidence,null,2);details.append(summary,pre);card.append(details);}
+  el.append(card);
+ }
+ const note=document.createElement("p");note.className="tool-result-note";note.textContent=result.note||"A matching account is not proof of identity.";el.append(note);
+ const raw=document.createElement("details");const rawSummary=document.createElement("summary");rawSummary.textContent="Raw tool output";const pre=document.createElement("pre");pre.textContent=(result.stdout||"")+(result.stderr?"\n\nSTDERR\n"+result.stderr:"")||"No raw output.";raw.append(rawSummary,pre);el.append(raw);
+}
 async function renderOsintTools(){
  document.querySelectorAll<HTMLButtonElement>("nav button").forEach(b=>b.classList.toggle("active",b.dataset.tab==="osint"));
  title.textContent="GitHub Tools";
- view.innerHTML='<div class="intro"><label>GITHUB / OPEN-SOURCE TOOL MANAGER</label><h2>Install and run GitHub tools</h2><p>Username-focused OSINT tools only. Official standalone binaries; no Python, pip, pipx, Go, repository clones or source compilation.</p></div><div class="tool-toolbar"><button id="refresh-osint" type="button">CHECK INSTALLATIONS</button><span>90-second execution limit · 1 MB output cap · local execution</span></div><div id="osint-list" class="tool-grid">Checking installed tools…</div>';
+ view.innerHTML='<div class="intro"><label>PUBLIC ACCOUNT INTELLIGENCE</label><h2>Username investigation</h2><p>Fast account discovery and evidence-led profile checks. Search runs locally; source websites receive the queried username. Matches never prove two accounts share an owner.</p></div><form id="batch-run" class="batch-run"><div><b>USERNAME</b><input id="batch-username" placeholder="example_username" maxlength="64" required></div><div><b>SCAN DEPTH</b><select id="scan-profile"><option value="quick">FAST · 75 sites</option><option value="balanced">BALANCED · 250 sites</option><option value="deep">DEEP · 500 sites</option></select></div><button type="submit" id="batch-button">RUN BOTH TOOLS IN PARALLEL</button></form><div id="batch-results" class="batch-results" aria-live="polite"></div><div class="tool-toolbar"><button id="refresh-osint" type="button">CHECK INSTALLATIONS</button><span>Maigret per-site timeout is profile-limited; retries disabled to avoid wasting time.</span></div><div id="osint-list" class="tool-grid">Checking installed tools…</div>';
  const list=document.querySelector<HTMLElement>("#osint-list")!;
  const refreshButton=document.querySelector<HTMLButtonElement>("#refresh-osint")!;
  let loading=false;
@@ -143,9 +164,9 @@ async function renderOsintTools(){
      e.preventDefault();if(runButton.disabled)return;
      runButton.disabled=true;installButton.disabled=true;runButton.textContent="RUNNING…";output.classList.remove("tool-error");output.textContent="Executing locally. This may take up to 90 seconds.";
      try{
-      const result=await invoke<{success:boolean,exit_code:number|null,stdout:string,stderr:string,duration_ms:number}>("run_osint_tool",{toolId:tool.id,input:input.value.trim()});
-      output.textContent="Exit: "+result.exit_code+" · "+result.duration_ms+" ms\n\n"+(result.stdout||"No standard output.")+(result.stderr?"\n\nSTDERR\n"+result.stderr:"");
-      if(activeCaseId!==null)await invoke("case_add_finding",{caseId:activeCaseId,kind:tool.name,title:tool.name+" — "+input.value.trim(),detail:output.textContent,sourceUrl:null});
+      const result=await invoke<{success:boolean,exit_code:number|null,findings:any[],match_count:number,stdout:string,stderr:string,duration_ms:number,profile:string,note:string}>("run_osint_tool",{toolId:tool.id,input:input.value.trim(),profile:(document.querySelector<HTMLSelectElement>("#scan-profile")?.value||"quick")});
+      renderToolResult(output,result);
+      if(activeCaseId!==null)await invoke("case_add_finding",{caseId:activeCaseId,kind:tool.name,title:tool.name+" — "+input.value.trim(),detail:JSON.stringify(result),sourceUrl:null});
      }catch(err){output.classList.add("tool-error");output.textContent=String(err);}
      finally{runButton.disabled=false;runButton.textContent="RUN TOOL";installButton.disabled=false;}
     });
@@ -155,6 +176,30 @@ async function renderOsintTools(){
   finally{loading=false;refreshButton.disabled=false;refreshButton.textContent="CHECK INSTALLATIONS";}
  };
  refreshButton.addEventListener("click",()=>void load());await load();
+ const batch=document.querySelector<HTMLFormElement>("#batch-run")!;
+ const batchButton=document.querySelector<HTMLButtonElement>("#batch-button")!;
+ const batchResults=document.querySelector<HTMLElement>("#batch-results")!;
+ batch.addEventListener("submit",async e=>{
+  e.preventDefault();
+  const username=(document.querySelector<HTMLInputElement>("#batch-username")!.value||"").trim();
+  const profile=(document.querySelector<HTMLSelectElement>("#scan-profile")!.value||"quick");
+  if(!username)return;
+  batchButton.disabled=true;batchButton.textContent="RUNNING IN PARALLEL…";
+  batchResults.replaceChildren();
+  const heading=document.createElement("p");heading.textContent="Enola and Maigret are running concurrently. Results appear as each tool finishes.";batchResults.append(heading);
+  const tasks=tools.filter(t=>t.available);
+  const cards=tasks.map(t=>{const card=document.createElement("section");card.className="batch-card";const h=document.createElement("b");h.textContent=t.name+" · RUNNING";const body=document.createElement("div");body.className="batch-card-body";body.textContent="Waiting for result…";card.append(h,body);batchResults.append(card);return {tool:t,card,h,body};});
+  await Promise.all(cards.map(async item=>{
+   try{
+    const result=await invoke<any>("run_osint_tool",{toolId:item.tool.id,input:username,profile});
+    item.h.textContent=item.tool.name+" · "+result.match_count+" candidates · "+result.duration_ms+" ms";
+    renderToolResult(item.body,result);
+    if(activeCaseId!==null)await invoke("case_add_finding",{caseId:activeCaseId,kind:item.tool.name,title:item.tool.name+" — "+username,detail:JSON.stringify(result),sourceUrl:null});
+   }catch(err){item.h.textContent=item.tool.name+" · ERROR";item.body.textContent=String(err);}
+  }));
+  if(!cards.length)batchResults.textContent="Install at least one tool before running a search.";
+  batchButton.disabled=false;batchButton.textContent="RUN BOTH TOOLS IN PARALLEL";
+ });
 }
 async function renderApi(){
  document.querySelectorAll<HTMLButtonElement>("nav button").forEach(b=>b.classList.toggle("active",b.dataset.tab==="api"));title.textContent="Local API";
