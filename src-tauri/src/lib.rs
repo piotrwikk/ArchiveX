@@ -241,7 +241,7 @@ struct OsintToolInfo {
 fn osint_catalog() -> Vec<(&'static str,&'static str,&'static str,&'static str,&'static str,&'static str,&'static str,&'static str,&'static str,&'static str)> {
     vec![
         ("enola","Enola","Username discovery","Sherlock-family Go username hunter. Searches public social profiles and exports JSON/CSV.","enola","https://github.com/TheYahya/enola","MIT","Official prebuilt Windows x86_64 release","Official prebuilt Linux x86_64 release","release"),
-        ("maigret","Maigret","Username investigation","Builds a username dossier from public profiles, extracts profile details and linked identifiers, and produces structured reports. Windows standalone binary only.","maigret_standalone","https://github.com/soxoj/maigret","MIT","Official standalone Windows executable","No official Linux standalone binary; use Enola on Linux","release_windows"),
+        ("maigret","Maigret","Username investigation","Builds a username dossier from public profiles, extracts profile details and linked identifiers, and produces structured reports. Official standalone binary is Windows-only.","maigret_standalone","https://github.com/soxoj/maigret","MIT","Official standalone Windows executable","No official Linux standalone executable; Enola is available on Linux","release_windows"),
     ]
 }
 fn command_with_tool_path(program: &str) -> std::process::Command {
@@ -267,7 +267,7 @@ async fn install_prebuilt_release(tool_id:&str)->Result<Value,String>{
     let (repo,executable,asset_rule)=match tool_id {
         "enola"=>("TheYahya/enola","enola","archive"),
         "maigret" if cfg!(target_os="windows")=>("soxoj/maigret","maigret_standalone","standalone"),
-        "maigret"=>return Err("Maigret publishes a standalone executable for Windows only. On Linux, install Enola instead; ArchiveX will not install Python or pip packages.".into()),
+        "maigret"=>return Err("Maigret's standalone executable is officially published for Windows only. Use Enola on Linux; ArchiveX will not install Python or pip packages.".into()),
         _=>return Err("No vetted official binary release is configured for this tool.".into()),
     };
     if !cfg!(any(target_os="windows",target_os="linux")) {return Err("Binary installation is supported on Windows and Linux.".into());}
@@ -287,14 +287,20 @@ async fn install_prebuilt_release(tool_id:&str)->Result<Value,String>{
     let url=asset.get("browser_download_url").and_then(Value::as_str).ok_or("Release asset has no download URL.")?;
     let bytes=client.get(url).send().await.map_err(|e|e.to_string())?.error_for_status().map_err(|e|e.to_string())?.bytes().await.map_err(|e|e.to_string())?;
     if bytes.len()>100_000_000{return Err("Release asset exceeds the 100 MB safety limit.".into());}
-    let mut temp=std::env::temp_dir();temp.push(format!("archivex-{tool_id}-{}-asset",uuid::Uuid::new_v4()));
+    let temp=std::env::temp_dir().join(format!("archivex-{tool_id}-{}-asset",uuid::Uuid::new_v4()));
     std::fs::write(&temp,&bytes).map_err(|e|format!("Could not write temporary asset: {e}"))?;
     let filename=if cfg!(target_os="windows"){format!("{executable}.exe")}else{executable.to_string()};
-    let binary=if asset_rule=="standalone" {temp.clone()} else {
-        let mut dir=std::env::temp_dir();dir.push(format!("archivex-{tool_id}-{}-extract",uuid::Uuid::new_v4()));
+    let home=std::env::var_os("USERPROFILE").or_else(||std::env::var_os("HOME")).ok_or("Could not determine user home directory.")?;
+    let bin=PathBuf::from(home).join(".local").join("bin");std::fs::create_dir_all(&bin).map_err(|e|e.to_string())?;
+    let destination=bin.join(&filename);
+    if asset_rule=="standalone" {
+        std::fs::copy(&temp,&destination).map_err(|e|format!("Could not install executable: {e}"))?;
+        let _=std::fs::remove_file(&temp);
+    } else {
+        let dir=std::env::temp_dir().join(format!("archivex-{tool_id}-{}-extract",uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&dir).map_err(|e|e.to_string())?;
         let status=std::process::Command::new("tar").arg("-xzf").arg(&temp).arg("-C").arg(&dir).status()
-            .map_err(|e|format!("Could not extract official tar.gz archive: {e}"))?;
+            .map_err(|e|format!("Could not extract official tar.gz archive: {e}. Windows 10/11 and standard Linux distributions include tar."))?;
         let _=std::fs::remove_file(&temp);
         if !status.success(){let _=std::fs::remove_dir_all(&dir);return Err("Official release archive extraction failed.".into());}
         fn find_file(dir:&std::path::Path,wanted:&str)->Option<PathBuf>{
@@ -305,17 +311,78 @@ async fn install_prebuilt_release(tool_id:&str)->Result<Value,String>{
             }None
         }
         let found=find_file(&dir,&filename).ok_or_else(||format!("Official archive {name} did not contain {filename}."))?;
-        let home=std::env::var_os("USERPROFILE").or_else(||std::env::var_os("HOME")).ok_or("Could not determine user home directory.")?;
-        let bin=PathBuf::from(home).join(".local").join("bin");std::fs::create_dir_all(&bin).map_err(|e|e.to_string())?;
-        let destination=bin.join(&filename);std::fs::copy(&found,&destination).map_err(|e|format!("Could not install executable: {e}"))?;
-        #[cfg(unix)] {use std::os::unix::fs::PermissionsExt;let mut p=std::fs::metadata(&destination).map_err(|e|e.to_string())?.permissions();p.set_mode(0o755);std::fs::set_permissions(&destination,p).map_err(|e|e.to_string())?;}
+        std::fs::copy(&found,&destination).map_err(|e|format!("Could not install executable: {e}"))?;
         let _=std::fs::remove_dir_all(&dir);
-        return Ok(serde_json::json!({"success":true,"stdout":format!("Installed {repo} official release asset {name} to {}",destination.display()),"stderr":"","duration_ms":0}));
-    };
-    let home=std::env::var_os("USERPROFILE").or_else(||std::env::var_os("HOME")).ok_or("Could not determine user home directory.")?;
-    let bin=PathBuf::from(home).join(".local").join("bin");std::fs::create_dir_all(&bin).map_err(|e|e.to_string())?;
-    let destination=bin.join(&filename);std::fs::copy(&binary,&destination).map_err(|e|format!("Could not install executable: {e}"))?;
-    let _=std::fs::remove_file(&temp);
+    }
+    #[cfg(unix)] {use std::os::unix::fs::PermissionsExt;let mut p=std::fs::metadata(&destination).map_err(|e|e.to_string())?.permissions();p.set_mode(0o755);std::fs::set_permissions(&destination,p).map_err(|e|e.to_string())?;}
     Ok(serde_json::json!({"success":true,"stdout":format!("Installed {repo} official release asset {name} to {}",destination.display()),"stderr":"","duration_ms":0}))
 }
-
+#[tauri::command]
+async fn install_osint_tool(tool_id: String) -> Result<Value,String> {
+    install_prebuilt_release(&tool_id).await
+}
+#[tauri::command]
+async fn run_osint_tool(tool_id: String, input: String) -> Result<Value,String> {
+    let username=input.trim().to_string();
+    if username.is_empty() || username.len()>64 || !username.chars().all(|c|c.is_ascii_alphanumeric()||matches!(c,'_'|'-'|'.')) {
+        return Err("Enter a username containing only letters, numbers, dots, underscores or hyphens (maximum 64 characters).".into());
+    }
+    let id=tool_id.clone();
+    tokio::task::spawn_blocking(move || {
+        use std::{io::Read,process::Stdio,thread,time::{Duration,Instant}};
+        let workspace=std::env::temp_dir().join(format!("archivex-{}-{}",id,uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&workspace).map_err(|e|e.to_string())?;
+        let (program,args,report_path,timeout)=match id.as_str() {
+            "enola"=>{
+                let report=workspace.join("enola-results.json");
+                ("enola".to_string(),vec![username.clone(),"--output".into(),report.to_string_lossy().to_string()],report,Duration::from_secs(180))
+            },
+            "maigret" if cfg!(target_os="windows")=>{
+                let report=workspace.join("report");
+                std::fs::create_dir_all(&report).map_err(|e|e.to_string())?;
+                let report_file=report.join(format!("report_{username}_ndjson.json"));
+                ("maigret_standalone.exe".to_string(),vec![
+                    username.clone(),"-J".into(),"ndjson".into(),"-fo".into(),report.to_string_lossy().to_string(),
+                    "--no-color".into(),"--no-progressbar".into(),"--no-recursion".into(),"--top-sites".into(),"500".into(),
+                    "--timeout".into(),"15".into(),"--retries".into(),"1".into()
+                ],report_file,Duration::from_secs(300))
+            },
+            "maigret"=>return Err("Maigret's standalone executable is currently published for Windows only. Use Enola on Linux.".into()),
+            _=>return Err("Unknown or unsupported username OSINT tool.".into()),
+        };
+        let mut child=command_with_tool_path(&program).args(&args).current_dir(&workspace).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn()
+            .map_err(|e|format!("Could not start {program}: {e}. Install the official binary first."))?;
+        let stdout=child.stdout.take().ok_or("Could not capture tool output")?;
+        let stderr=child.stderr.take().ok_or("Could not capture tool errors")?;
+        let out_thread=thread::spawn(move || {let mut b=Vec::new();let _=stdout.take(500_000).read_to_end(&mut b);String::from_utf8_lossy(&b).to_string()});
+        let err_thread=thread::spawn(move || {let mut b=Vec::new();let _=stderr.take(500_000).read_to_end(&mut b);String::from_utf8_lossy(&b).to_string()});
+        let started=Instant::now();
+        let status=loop {
+            if let Some(status)=child.try_wait().map_err(|e|e.to_string())? {break status;}
+            if started.elapsed()>timeout {let _=child.kill();let _=child.wait();let _=std::fs::remove_dir_all(&workspace);return Err(format!("Username search exceeded the {}-second safety limit.",timeout.as_secs()));}
+            thread::sleep(Duration::from_millis(100));
+        };
+        let mut stdout=out_thread.join().unwrap_or_else(|_|"Output reader failed".into());
+        let stderr=err_thread.join().unwrap_or_else(|_|"Error reader failed".into());
+        if report_path.exists() {
+            let metadata=std::fs::metadata(&report_path).map_err(|e|e.to_string())?;
+            if metadata.len()>5_000_000 {let _=std::fs::remove_dir_all(&workspace);return Err("Structured report exceeded the 5 MB safety limit.".into());}
+            let report=std::fs::read_to_string(&report_path).map_err(|e|e.to_string())?;
+            stdout.push_str("\n\nSTRUCTURED REPORT\n");stdout.push_str(&report);
+        }
+        let _=std::fs::remove_dir_all(&workspace);
+        Ok(serde_json::json!({"tool":id,"username":username,"success":status.success(),"exit_code":status.code(),"stdout":stdout,"stderr":stderr,"duration_ms":started.elapsed().as_millis(),"note":"A matching username is a lead, not proof that profiles belong to the same person."}))
+    }).await.map_err(|e|e.to_string())?
+}
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+    tauri::Builder::default()
+        .invoke_handler(tauri::generate_handler![
+            archive_lookup, domain_intel, ip_intel, username_search, hash_lookup,
+            github_intel, case_list, case_create, case_add_finding, case_findings,
+            case_delete, plugin_list, plugin_run, osint_tool_status, install_osint_tool, run_osint_tool,
+            start_local_api
+        ])
+        .run(tauri::generate_context!())
+        .expect("error while running ArchiveX");
+}
