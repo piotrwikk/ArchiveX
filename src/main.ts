@@ -104,25 +104,26 @@ async function renderPlugins(){
 
 function renderToolResult(el:HTMLElement,result:{findings:any[],match_count:number,duration_ms:number,profile:string,note:string,stdout?:string,stderr?:string,success:boolean,collected_at_unix?:number}){
  el.replaceChildren();
- const summary=document.createElement("div");summary.className="tool-result-summary";
- const collected=result.collected_at_unix?new Date(result.collected_at_unix*1000).toLocaleString():"time unavailable";
- summary.textContent=(result.success?"PROCESS COMPLETED":"PROCESS EXITED WITH ERRORS")+" · "+result.match_count+" account candidates · "+result.duration_ms+" ms · "+String(result.profile||"").toUpperCase()+" · collected "+collected;
- el.append(summary);
- if(!result.findings?.length){const empty=document.createElement("p");empty.textContent="No account candidates were returned. This is not proof that the username has no accounts; sites may be unavailable, blocked or absent from the tool database.";el.append(empty);}
- for(const finding of result.findings||[]){
+ const findings=(result.findings||[]).filter(f=>f&&f.profile_url);
+ if(!findings.length){
+  const empty=document.createElement("p");empty.className="tool-result-note";empty.textContent="No profiles found.";el.append(empty);return;
+ }
+ for(const finding of findings){
   const card=document.createElement("article");card.className="finding-card";
   const head=document.createElement("div");head.className="finding-head";
   const site=document.createElement("b");site.textContent=String(finding.site||"Unknown site");
-  const confidence=document.createElement("span");confidence.className="finding-confidence";confidence.textContent=String(finding.confidence||"ungraded");
-  head.append(site,confidence);card.append(head);
-  const verdict=document.createElement("p");verdict.textContent=String(finding.verdict||"Candidate")+" · identity ownership not assessed";card.append(verdict);
-  if(finding.profile_url){const link=document.createElement("a");link.href=String(finding.profile_url);link.target="_blank";link.rel="noreferrer";link.textContent=String(finding.profile_url);card.append(link);}
-  const meta=document.createElement("small");meta.textContent="Source: "+String(finding.source||"unknown")+(finding.http_status?" · HTTP "+finding.http_status:"")+(finding.check_type?" · check: "+finding.check_type:"");card.append(meta);
-  if(finding.evidence&&Object.keys(finding.evidence).length){const details=document.createElement("details");const summary=document.createElement("summary");summary.textContent="Extracted public profile evidence";const pre=document.createElement("pre");pre.textContent=JSON.stringify(finding.evidence,null,2);details.append(summary,pre);card.append(details);}
+  head.append(site);
+  if(finding.confidence&&String(finding.confidence)!=="ungraded"){
+   const confidence=document.createElement("span");confidence.className="finding-confidence";confidence.textContent=String(finding.confidence);head.append(confidence);
+  }
+  card.append(head);
+  const link=document.createElement("a");link.href=String(finding.profile_url);link.target="_blank";link.rel="noreferrer";link.textContent=String(finding.profile_url);card.append(link);
+  if(finding.evidence&&typeof finding.evidence==="object"&&Object.keys(finding.evidence).length){
+   const details=document.createElement("details");const summary=document.createElement("summary");summary.textContent="Profile details";
+   const pre=document.createElement("pre");pre.textContent=JSON.stringify(finding.evidence,null,2);details.append(summary,pre);card.append(details);
+  }
   el.append(card);
  }
- const note=document.createElement("p");note.className="tool-result-note";note.textContent=result.note||"A matching account is not proof of identity.";el.append(note);
- const raw=document.createElement("details");const rawSummary=document.createElement("summary");rawSummary.textContent="Raw tool output";const pre=document.createElement("pre");pre.textContent=(result.stdout||"")+(result.stderr?"\n\nSTDERR\n"+result.stderr:"")||"No raw output.";raw.append(rawSummary,pre);el.append(raw);
 }
 async function renderOsintTools(){
  document.querySelectorAll<HTMLButtonElement>("nav button").forEach(b=>b.classList.toggle("active",b.dataset.tab==="osint"));
