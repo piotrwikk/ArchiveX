@@ -24,13 +24,14 @@ The tool manager uses fixed tool IDs and argument mappings; it does not accept a
 | URLFinder | Public URL discovery | https://github.com/projectdiscovery/urlfinder | MIT |
 | tlsx | TLS certificate/protocol metadata | https://github.com/projectdiscovery/tlsx | MIT |
 | Uncover | Public security search engines; provider keys may be required | https://github.com/projectdiscovery/uncover | MIT |
+| ASNmap | ASN and network ownership mapping | https://github.com/projectdiscovery/asnmap | MIT |
 | waybackurls | Internet Archive URL collection; manual only, no supported upstream binary | https://github.com/tomnomnom/waybackurls | MIT |
 
 ### Installation
 
 - Installable tools are downloaded from official upstream GitHub Releases as prebuilt binaries.
 - No Python, pip, pipx, Go, source repository clone or source compilation is required.
-- Subfinder, httpx, dnsx, Katana, URLFinder, tlsx and Uncover are supported binary installs.
+- Subfinder, httpx, dnsx, Katana, URLFinder, tlsx, Uncover and ASNmap are supported binary installs.
 - waybackurls is listed for reference but has no supported prebuilt binary in this manager.
 - Uncover may require provider API keys configured according to its upstream documentation.
 - Installation requires internet access. Restart ArchiveX if a newly installed executable is not detected.
