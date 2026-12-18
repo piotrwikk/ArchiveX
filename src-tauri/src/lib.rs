@@ -354,8 +354,16 @@ async fn run_osint_tool(tool_id: String, input: String) -> Result<Value,String> 
             .map_err(|e|format!("Could not start {program}: {e}. Install the official binary first."))?;
         let stdout=child.stdout.take().ok_or("Could not capture tool output")?;
         let stderr=child.stderr.take().ok_or("Could not capture tool errors")?;
-        let out_thread=thread::spawn(move || {let mut b=Vec::new();let _=stdout.take(500_000).read_to_end(&mut b);String::from_utf8_lossy(&b).to_string()});
-        let err_thread=thread::spawn(move || {let mut b=Vec::new();let _=stderr.take(500_000).read_to_end(&mut b);String::from_utf8_lossy(&b).to_string()});
+        let out_thread=thread::spawn(move || {
+            let mut reader=stdout;let mut chunk=[0u8;8192];let mut captured=Vec::new();
+            loop {match reader.read(&mut chunk){Ok(0)|Err(_)=>break,Ok(n)=>{let keep=(500_000usize.saturating_sub(captured.len())).min(n);captured.extend_from_slice(&chunk[..keep]);}}}
+            let mut text=String::from_utf8_lossy(&captured).to_string();if captured.len()>=500_000{text.push_str("\n[stdout truncated; remaining output drained]");}text
+        });
+        let err_thread=thread::spawn(move || {
+            let mut reader=stderr;let mut chunk=[0u8;8192];let mut captured=Vec::new();
+            loop {match reader.read(&mut chunk){Ok(0)|Err(_)=>break,Ok(n)=>{let keep=(500_000usize.saturating_sub(captured.len())).min(n);captured.extend_from_slice(&chunk[..keep]);}}}
+            let mut text=String::from_utf8_lossy(&captured).to_string();if captured.len()>=500_000{text.push_str("\n[stderr truncated; remaining output drained]");}text
+        });
         let started=Instant::now();
         let status=loop {
             if let Some(status)=child.try_wait().map_err(|e|e.to_string())? {break status;}
