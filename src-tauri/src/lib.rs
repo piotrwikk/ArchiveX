@@ -335,7 +335,7 @@ async fn install_osint_tool(tool_id: String) -> Result<Value,String> {
         "dnsx" => ("go".into(),vec!["install".into(),"github.com/projectdiscovery/dnsx/cmd/dnsx@latest".into()]),
         "katana" => ("go".into(),vec!["install".into(),"github.com/projectdiscovery/katana/cmd/katana@latest".into()]),
         "gau" => ("go".into(),vec!["install".into(),"github.com/lc/gau/v2/cmd/gau@latest".into()]),
-        "waybackurls" => ("go".into(),vec!["install".into(),"github.com/tomnomnom/waybackurls@latest".into()]),
+        "waybackurls" => return Err("The upstream project does not publish a supported prebuilt release. ArchiveX will not build it from source.".into()),
         _ => return Err("Unknown or unsupported GitHub tool.".into()),
     };
     tokio::task::spawn_blocking(move || {
