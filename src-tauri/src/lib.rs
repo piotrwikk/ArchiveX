@@ -301,7 +301,7 @@ async fn install_prebuilt_release(tool_id:&str)->Result<Value,String>{
     let extraction=if name.ends_with(".tar.gz"){
         std::process::Command::new("tar").arg("-xzf").arg(&archive_path).arg("-C").arg(&extract_dir).status()
     }else if cfg!(target_os="windows"){
-        std::process::Command::new("powershell").args(["-NoProfile","-NonInteractive","-Command","Expand-Archive -LiteralPath $args[0] -DestinationPath $args[1] -Force"]).arg(&archive_path).arg(&extract_dir).status()
+        std::process::Command::new("powershell").args(["-NoProfile","-NonInteractive","-Command"]).arg(format!("Expand-Archive -LiteralPath '{}' -DestinationPath '{}' -Force",archive_path.to_string_lossy().replace("'","''"),extract_dir.to_string_lossy().replace("'","''"))).status()
     }else{
         std::process::Command::new("unzip").arg("-q").arg("-o").arg(&archive_path).arg("-d").arg(&extract_dir).status()
     }.map_err(|e|format!("Could not extract official release archive: {e}. Ensure the system ZIP utility is installed."))?;
