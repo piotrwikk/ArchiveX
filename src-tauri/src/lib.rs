@@ -558,14 +558,12 @@ fn phone_number_intel(number:String)->Result<Value,String>{
     let international=parsed.format().mode(phonenumber::Mode::International).to_string();
     let e164=parsed.format().mode(phonenumber::Mode::E164).to_string();
     let country_calling_code=parsed.code().to_string();
-    let number_type=parsed.number_type(&phonenumber::metadata::DATABASE).map(|t|format!("{t:?}")).unwrap_or_else(|_|"Unknown".into());
     Ok(serde_json::json!({
         "input":value,
         "valid":valid,
         "international":international,
         "e164":e164,
         "country_calling_code":country_calling_code,
-        "number_type":number_type,
         "source":"Bundled libphonenumber metadata",
         "note":"Validates numbering-plan structure only. It does not identify a subscriber, current carrier, device, or live location."
     }))
