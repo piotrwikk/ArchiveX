@@ -449,3 +449,8 @@ footer{border-color:#29363e;color:#788b94;font:9px "JetBrains Mono",monospace}
 .intro:not(.identity-intro) p{font:12px/1.65 Inter,"Segoe UI",sans-serif}
 @media(max-width:850px){.sidebar{width:190px}.app-main{margin-left:190px;padding:0 18px 18px}.research-grid{grid-template-columns:1fr}}
 @media(max-width:680px){.sidebar{position:static;width:auto;height:auto}.app-main{margin:0;padding:0 14px 18px}.sidebar-bottom{display:none}nav{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+
+/* Clipboard and selection must work normally in a research application. */
+html,body,#app,#app *{user-select:text!important;-webkit-user-select:text!important;-webkit-touch-callout:default!important}
+input,textarea,[contenteditable="true"]{user-select:text!important;-webkit-user-select:text!important}
