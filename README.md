@@ -11,10 +11,9 @@ ArchiveX is an open-source OSINT desktop workstation built with Rust, Tauri and 
 
 ## Phone-number intelligence
 
-- PhoneInfoga v2.11.0 is installed from its official prebuilt Windows/Linux x86_64 release archive (GPL-3.0).
-- The local scanner parses international phone numbers into normalized formats and numbering-plan details without requiring an API key.
-- Optional third-party scanners are skipped unless the user configures their own provider credentials; no credentials are bundled or transmitted by ArchiveX.
-- PhoneInfoga is stable but upstream is unmaintained. Carrier and line-type details may be unavailable or outdated. It does not provide live location or verified subscriber identity.
+- Phone numbers are parsed, validated and normalized locally using the bundled `phonenumber` (libphonenumber) metadata library.
+- No separate executable download, API key, account or network request is required; results are immediate and work offline.
+- The module reports numbering-plan validity, international formatting, E.164 formatting and country calling code. It does not identify a subscriber, current carrier, device or live location.
 
 ## Username OSINT tools
 
