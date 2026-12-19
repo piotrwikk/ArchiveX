@@ -120,16 +120,6 @@ button:focus-visible,a:focus-visible{outline:2px solid var(--accent-strong);outl
 .tool-toolbar button:disabled{opacity:.65;cursor:wait}
 
 
-/* Clipboard restrictions: text remains readable but is not selectable in the app. */
-#app, #app *{
- -webkit-user-select:none!important;
- user-select:none!important;
- -webkit-touch-callout:none!important;
-}
-#app input,#app textarea{
- -webkit-user-select:none!important;
- user-select:none!important;
-}
 .prereq-panel{
  max-width:1250px;margin:0 0 18px;padding:15px 16px;
  background:#17231b;border:1px solid var(--line);
