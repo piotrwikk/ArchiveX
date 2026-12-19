@@ -232,6 +232,55 @@ async fn bitcoin_address_intel(input:String)->Result<Value,String>{
  let spent=chain["spent_txo_sum"].as_i64().unwrap_or(0)+mempool["spent_txo_sum"].as_i64().unwrap_or(0);
  Ok(serde_json::json!({"address":address,"balance_sats":funded-spent,"balance_btc":(funded-spent) as f64/100_000_000.0,"confirmed_transactions":chain["tx_count"],"unconfirmed_transactions":mempool["tx_count"],"total_received_sats":funded,"total_sent_sats":spent,"explorer_url":format!("https://mempool.space/address/{address}"),"source":"mempool.space public API","caution":"Address activity does not identify its owner. No transaction tracing or attribution is performed."}))
 }
+
+#[tauri::command]
+async fn ethereum_address_intel(input:String)->Result<Value,String>{
+    let address=input.trim().to_lowercase();
+    if address.len()!=42||!address.starts_with("0x")||!address[2..].chars().all(|c|c.is_ascii_hexdigit()){
+        return Err("Enter a 42-character Ethereum address beginning with 0x.".into());
+    }
+    let c=http_client(20)?;
+    let url=format!("https://eth.blockscout.com/api/v2/addresses/{address}");
+    let r=c.get(&url).send().await.map_err(|e|format!("Ethereum explorer request failed: {e}"))?;
+    if !r.status().is_success(){return Err(format!("Ethereum explorer returned HTTP {}",r.status()));}
+    let v=r.json::<Value>().await.map_err(|e|e.to_string())?;
+    let wei=v.get("coin_balance").and_then(Value::as_str).unwrap_or("0").parse::<f64>().unwrap_or(0.0);
+    Ok(serde_json::json!({
+        "address":address,"balance_wei":v.get("coin_balance").cloned().unwrap_or(Value::Null),
+        "balance_eth":wei/1_000_000_000_000_000_000.0,
+        "transaction_count":v.get("transactions_count").or_else(||v.get("transaction_count")).cloned().unwrap_or(Value::Null),
+        "ens_name":v.get("ens_domain_name").cloned().unwrap_or(Value::Null),
+        "is_contract":v.get("is_contract").cloned().unwrap_or(Value::Null),
+        "is_verified_contract":v.get("is_verified").cloned().unwrap_or(Value::Null),
+        "explorer_url":format!("https://eth.blockscout.com/address/{address}"),
+        "source":"Ethereum mainnet Blockscout public API",
+        "caution":"An address is a pseudonymous identifier. Public chain activity does not establish who controls it."
+    }))
+}
+#[tauri::command]
+async fn ethereum_transaction_intel(input:String)->Result<Value,String>{
+    let hash=input.trim().to_lowercase();
+    if hash.len()!=66||!hash.starts_with("0x")||!hash[2..].chars().all(|c|c.is_ascii_hexdigit()){
+        return Err("Enter a 66-character Ethereum transaction hash beginning with 0x.".into());
+    }
+    let c=http_client(20)?;
+    let url=format!("https://eth.blockscout.com/api/v2/transactions/{hash}");
+    let r=c.get(&url).send().await.map_err(|e|format!("Ethereum explorer request failed: {e}"))?;
+    if !r.status().is_success(){return Err(format!("Ethereum explorer returned HTTP {}",r.status()));}
+    let v=r.json::<Value>().await.map_err(|e|e.to_string())?;
+    let from=v.get("from").and_then(|x|x.get("hash")).cloned().unwrap_or(Value::Null);
+    let to=v.get("to").and_then(|x|x.get("hash")).cloned().unwrap_or(Value::Null);
+    Ok(serde_json::json!({
+        "transaction_hash":hash,"status":v.get("status").cloned().unwrap_or(Value::Null),
+        "block":v.get("block").cloned().unwrap_or(Value::Null),"timestamp":v.get("timestamp").cloned().unwrap_or(Value::Null),
+        "from":from,"to":to,"value_wei":v.get("value").cloned().unwrap_or(Value::Null),
+        "gas_used":v.get("gas_used").cloned().unwrap_or(Value::Null),"fee":v.get("fee").cloned().unwrap_or(Value::Null),
+        "method":v.get("method").cloned().unwrap_or(Value::Null),
+        "explorer_url":format!("https://eth.blockscout.com/tx/{hash}"),
+        "source":"Ethereum mainnet Blockscout public API"
+    }))
+}
+
 #[tauri::command]
 async fn gravatar_lookup(input:String)->Result<Value,String>{
  let email=input.trim().to_lowercase();
@@ -553,7 +602,7 @@ pub fn run() {
     tauri::Builder::default()
         .invoke_handler(tauri::generate_handler![
             archive_lookup, domain_intel, ip_intel, username_search, hash_lookup,
-            github_intel, github_repository_intel, bitcoin_address_intel, gravatar_lookup, phoneinfoga_status, install_phoneinfoga, phoneinfoga_scan, case_list, case_create, case_add_finding, case_findings,
+            github_intel, github_repository_intel, bitcoin_address_intel, ethereum_address_intel, ethereum_transaction_intel, gravatar_lookup, phoneinfoga_status, install_phoneinfoga, phoneinfoga_scan, case_list, case_create, case_add_finding, case_findings,
             case_delete, plugin_list, plugin_run, osint_tool_status, install_osint_tool, run_osint_tool,
             start_local_api
         ])
