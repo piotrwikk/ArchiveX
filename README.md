@@ -11,7 +11,7 @@ ArchiveX is an open-source OSINT desktop workstation built with Rust, Tauri and 
 
 ## Phone-number intelligence
 
-- Phone numbers are parsed, validated and normalized locally using the bundled `phonenumber` (libphonenumber) metadata library.
+- Phone numbers are parsed, validated and normalized locally using the bundled `phonenumber` (libphonenumber) metadata library. The app does not download PhoneInfoga.
 - No separate executable download, API key, account or network request is required; results are immediate and work offline.
 - The module reports numbering-plan validity, international formatting, E.164 formatting and country calling code. It does not identify a subscriber, current carrier, device or live location.
 
