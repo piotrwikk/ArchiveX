@@ -13,6 +13,10 @@ document.addEventListener("paste",event=>{
   event.stopImmediatePropagation();
  }
 },true);
+window.addEventListener("keydown",event=>{
+ const key=event.key.toLowerCase();
+ if((event.ctrlKey||event.metaKey)&&["a","c","v","x"].includes(key)||event.shiftKey&&key==="insert")event.stopImmediatePropagation();
+},true);
 
 root.innerHTML='<aside class="sidebar"><div class="brand-lockup"><div class="brand-mark">AX</div><div class="brand-copy"><strong>ARCHIVEX</strong><small>INVESTIGATION DESK</small></div></div><div class="sidebar-caption">WORKSPACE</div><nav><button data-tab="osint"><span>Identity research</span></button><button data-tab="cases"><span>Cases</span></button><button data-tab="plugins"><span>Extensions</span></button><button data-tab="api"><span>Local API</span></button><button data-tab="about"><span>About & sources</span></button></nav><div class="sidebar-bottom"><span>LOCAL CASE STORAGE</span><small>ARCHIVEX · 0.3.0</small></div></aside><main class="app-main"><header class="topbar"><div class="breadcrumb"><span>ARCHIVEX</span><i>/</i><h1 id="title">Identity research</h1></div><span class="topbar-version">0.3.0</span></header><section id="view" class="workspace-view"></section><footer><span>ARCHIVEX</span><span>Public-source research · Verify findings independently</span></footer></main>';
 const view=document.querySelector<HTMLElement>("#view")!,title=document.querySelector<HTMLElement>("#title")!;
