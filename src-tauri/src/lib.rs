@@ -388,7 +388,6 @@ async fn install_prebuilt_release(tool_id:&str)->Result<Value,String>{
     let asset=assets.iter().find(|asset|{
         let name=asset.get("name").and_then(Value::as_str).unwrap_or("").to_ascii_lowercase();
         if asset_rule=="standalone" {name=="maigret_standalone.exe"}
-        else if asset_rule=="phoneinfoga" {name==format!("phoneinfoga_{}_x86_64.tar.gz", if cfg!(target_os="windows") {"Windows"} else {"Linux"})}
         else {name.contains(os)&&name.contains("amd64")&&name.ends_with(".tar.gz")}
     }).ok_or_else(||format!("No official {os} x86_64 binary asset was published for {tool_id}."))?;
     let name=asset.get("name").and_then(Value::as_str).unwrap_or("release.bin");
