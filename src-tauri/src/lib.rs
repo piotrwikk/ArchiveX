@@ -290,7 +290,6 @@ fn osint_catalog() -> Vec<(&'static str,&'static str,&'static str,&'static str,&
     vec![
         ("enola","Enola","Username discovery","Sherlock-family Go username hunter. Searches public social profiles and exports JSON/CSV.","enola","https://github.com/TheYahya/enola","MIT","Official prebuilt Windows x86_64 release","Official prebuilt Linux x86_64 release","release"),
         ("maigret","Maigret","Username investigation","Builds a username dossier from public profiles, extracts profile details and linked identifiers, and produces structured reports. Official standalone binary is Windows-only.","maigret_standalone","https://github.com/soxoj/maigret","MIT","Official standalone Windows executable","No official Linux standalone executable; Enola is available on Linux","release_windows"),
-        ("phoneinfoga","PhoneInfoga","Phone number intelligence","International number parsing and available public scanners; optional external scanners may require API keys.","phoneinfoga","https://github.com/sundowndev/PhoneInfoga","GPL-3.0","Official prebuilt Windows x86_64 binary","Official prebuilt Linux x86_64 binary","release"),
     ]
 }
 fn quiet_command(program: &str) -> std::process::Command {
