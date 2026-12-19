@@ -329,3 +329,70 @@ button:focus-visible,a:focus-visible{outline:2px solid #b9ef85;outline-offset:3p
  .search-footnote{grid-column:auto}
 }
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
+
+
+/* Quiet, editorial desktop UI: fewer effects, clearer hierarchy, tighter rhythm. */
+:root{--bg:#101820;--sidebar:#111b23;--panel:#17232c;--panel-raised:#1d2b35;--line:#2b3a43;--line-soft:#23313a;--text:#e5ecee;--muted:#9aaab2;--accent:#a9c98d;--accent-strong:#c5dda9;--input:#101a22}
+body{background:var(--bg);font-size:13px;letter-spacing:0}
+.sidebar{background:#111b23;border-right:1px solid #293842;padding:22px 15px 16px}
+.brand-mark{background:#a9c98d;border:0;box-shadow:none;color:#142019;border-radius:2px}
+.brand-copy strong{font-size:12px;letter-spacing:1.3px}
+.brand-copy small,.sidebar-caption,.version-label{letter-spacing:.7px}
+nav{gap:2px}
+nav button{min-height:39px;border-radius:2px;font-size:12px}
+nav button.active{background:#1b2b30;border-color:#344b43}
+nav button .nav-arrow{display:none}
+.local-state{background:#172720;border-color:#30443a}
+.signal-dot{box-shadow:none}
+.app-main{padding:0 38px 24px}
+.topbar{height:60px;border-color:#293842}
+.secure-chip{background:#172720;border-color:#34483d;border-radius:2px}
+.identity-intro{grid-template-columns:1fr;padding:31px 0 19px;gap:0}
+.intro-copy>label,.hero-kicker,.section-heading>div>span{font-size:9px;letter-spacing:1px;color:#a9c98d}
+.identity-intro h2{font-size:34px;line-height:1.14;letter-spacing:-1.1px;margin:12px 0 9px;font-weight:600}
+.identity-intro p{font-size:12px;line-height:1.65;color:#a4b1b8;max-width:640px}
+.hero-aside{display:none}
+.batch-run{background:#17232c;border-color:#30414a;box-shadow:none;border-radius:2px;padding:15px 16px 12px;gap:10px}
+.batch-run:before{width:2px;background:#a9c98d}
+.batch-run b{font-size:9px;letter-spacing:.7px;color:#aab8bf}
+.batch-run input,.batch-run select{height:40px;border-radius:2px;border-color:#344650;background:#101a22;font-size:12px}
+.batch-run button,.tool-install,.tool-run button,.tool-toolbar button{border-radius:2px;background:#a9c98d;border:1px solid #a9c98d;color:#142019;font-size:10px;letter-spacing:.15px}
+.batch-run button:hover,.tool-install:hover:not(:disabled),.tool-run button:hover,.tool-toolbar button:hover{background:#bdd6a0;border-color:#bdd6a0}
+.section-heading{display:flex;align-items:end;justify-content:space-between;margin:23px 0 11px}
+.section-heading h3{font-size:16px;font-weight:550;letter-spacing:-.25px;margin:5px 0 0;color:#e5ecee}
+.section-heading>div>span{color:#8fa4a8}
+.section-heading>button{background:transparent;border:1px solid #354650;color:#b9c5c9;padding:8px 10px;font:10px "JetBrains Mono",monospace}
+.tool-grid{gap:10px}
+.tool-card{background:#17232c;border-color:#2b3b45;border-radius:2px;padding:15px}
+.tool-top b{font-size:13px;font-weight:600}
+.tool-ready,.tool-missing{border-radius:2px}
+.tool-card>p{min-height:38px;font-size:11px;line-height:1.55;color:#a5b2b8}
+.tool-source{font-size:9px;color:#b4cf9d}
+.tool-install{min-height:36px;margin-bottom:9px}
+.tool-run input{height:38px;border-radius:2px;border-color:#344650;background:#101a22}
+.tool-run button{min-height:38px}
+.tool-card details{color:#aab7bc}
+.tool-card summary{color:#b4cf9d}
+.tool-card pre,.research-output{background:#101a22;border-color:#2a3a43;color:#cbd6d9;border-radius:2px}
+.tool-output{max-height:300px}
+.batch-results{gap:10px}
+.batch-card,.finding-card{background:#17232c;border-color:#2b3b45;border-radius:2px}
+.finding-card{background:#111d25}
+.finding-confidence{border-radius:2px}
+.research-modules{margin-top:30px}
+.research-modules .section-heading{margin-bottom:12px}
+.research-modules .section-heading>small{font:9px "JetBrains Mono",monospace;color:#84969e;letter-spacing:.5px}
+.research-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.research-card{min-width:0;background:#17232c;border:1px solid #2b3b45;padding:15px;border-radius:2px}
+.research-card-head>span{font:9px "JetBrains Mono",monospace;letter-spacing:.8px;color:#9eb98a}
+.research-card h4{font-size:15px;font-weight:600;letter-spacing:-.2px;margin:9px 0 6px}
+.research-card p{min-height:54px;color:#a4b1b8;font-size:11px;line-height:1.55;margin:0 0 14px}
+.research-card form{max-width:none;background:transparent;border:0;padding:0;margin:0}
+.research-card label{display:block;color:#aab8bf;font:9px "JetBrains Mono",monospace;letter-spacing:.5px;margin-bottom:7px}
+.research-card input{height:38px;margin:0 0 8px;padding:0 10px;border-radius:2px;border-color:#344650;background:#101a22;font-size:11px}
+.research-card form button{width:100%;height:36px;border-radius:2px;background:#a9c98d;border:1px solid #a9c98d;color:#142019;font:600 9px "JetBrains Mono",monospace}
+.research-card form button:disabled{opacity:.55}
+.research-output{display:block;min-height:66px;max-height:220px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;padding:10px;margin:11px 0 0;font:10px/1.6 "JetBrains Mono",monospace}
+footer{border-color:#293842;color:#82939b;font-size:9px}
+@media(max-width:1100px){.research-grid{grid-template-columns:1fr 1fr}.research-card:last-child{grid-column:1/-1}}
+@media(max-width:850px){.app-main{padding:0 20px 20px}.research-grid{grid-template-columns:1fr}.research-card:last-child{grid-column:auto}.identity-intro h2{font-size:29px}}
