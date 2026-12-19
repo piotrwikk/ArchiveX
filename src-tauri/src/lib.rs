@@ -198,6 +198,54 @@ async fn github_intel(username:String)->Result<Value,String>{
     }))
 }
 
+#[tauri::command]
+async fn github_repository_intel(input:String)->Result<Value,String>{
+ let raw=input.trim();
+ let parts:Vec<&str>=raw.split('/').collect();
+ if parts.len()!=2||parts.iter().any(|p|p.is_empty()||p.len()>100||!p.chars().all(|c|c.is_ascii_alphanumeric()||matches!(c,'-'|'_'|'.'))){return Err("Enter a repository as owner/name.".into());}
+ let c=http_client(18)?;
+ let url=format!("https://api.github.com/repos/{}/{}",parts[0],parts[1]);
+ let r=c.get(&url).send().await.map_err(|e|format!("GitHub request failed: {e}"))?;
+ if r.status()==reqwest::StatusCode::NOT_FOUND{return Ok(serde_json::json!({"found":false,"repository":raw}));}
+ if r.status()==reqwest::StatusCode::FORBIDDEN{return Err("GitHub API rate limit reached. Try again later.".into());}
+ if !r.status().is_success(){return Err(format!("GitHub API returned HTTP {}",r.status()));}
+ let v=r.json::<Value>().await.map_err(|e|e.to_string())?;
+ let languages_url=v.get("languages_url").and_then(Value::as_str).unwrap_or("");
+ let contributors_url=v.get("contributors_url").and_then(Value::as_str).unwrap_or("");
+ let (langs,contributors)=tokio::join!(c.get(languages_url).send(),c.get(contributors_url).query(&[("per_page","8")]).send());
+ let languages=match langs{Ok(r)if r.status().is_success()=>r.json::<Value>().await.unwrap_or(Value::Null),_=>Value::Null};
+ let contributors=match contributors{Ok(r)if r.status().is_success()=>r.json::<Vec<Value>>().await.unwrap_or_default().into_iter().map(|x|serde_json::json!({"login":x.get("login"),"contributions":x.get("contributions"),"profile":x.get("html_url")})).collect::<Vec<_>>(),_=>Vec::new()};
+ Ok(serde_json::json!({"found":true,"repository":v.get("full_name"),"description":v.get("description"),"visibility":v.get("visibility"),"stars":v.get("stargazers_count"),"forks":v.get("forks_count"),"open_issues":v.get("open_issues_count"),"created_at":v.get("created_at"),"last_push":v.get("pushed_at"),"default_branch":v.get("default_branch"),"topics":v.get("topics"),"license":v.pointer("/license/spdx_id"),"languages_bytes":languages,"top_contributors":contributors,"url":v.get("html_url"),"source":"GitHub public REST API"}))
+}
+#[tauri::command]
+async fn bitcoin_address_intel(input:String)->Result<Value,String>{
+ let address=input.trim();
+ if address.len()<14||address.len()>90||address.chars().any(|c|c.is_whitespace()||!c.is_ascii()){return Err("Enter a valid-looking public Bitcoin address.".into());}
+ let c=http_client(20)?;
+ let url=format!("https://mempool.space/api/address/{}",url::form_urlencoded::byte_serialize(address.as_bytes()).collect::<String>());
+ let r=c.get(url).send().await.map_err(|e|format!("mempool.space request failed: {e}"))?;
+ if r.status()==reqwest::StatusCode::NOT_FOUND||r.status()==reqwest::StatusCode::BAD_REQUEST{return Err("Address was rejected by the public blockchain explorer.".into());}
+ if !r.status().is_success(){return Err(format!("Blockchain explorer returned HTTP {}",r.status()));}
+ let v=r.json::<Value>().await.map_err(|e|e.to_string())?;
+ let chain=&v["chain_stats"];let mempool=&v["mempool_stats"];
+ let funded=chain["funded_txo_sum"].as_i64().unwrap_or(0)+mempool["funded_txo_sum"].as_i64().unwrap_or(0);
+ let spent=chain["spent_txo_sum"].as_i64().unwrap_or(0)+mempool["spent_txo_sum"].as_i64().unwrap_or(0);
+ Ok(serde_json::json!({"address":address,"balance_sats":funded-spent,"balance_btc":(funded-spent) as f64/100_000_000.0,"confirmed_transactions":chain["tx_count"],"unconfirmed_transactions":mempool["tx_count"],"total_received_sats":funded,"total_sent_sats":spent,"explorer_url":format!("https://mempool.space/address/{address}"),"source":"mempool.space public API","caution":"Address activity does not identify its owner. No transaction tracing or attribution is performed."}))
+}
+#[tauri::command]
+async fn gravatar_lookup(input:String)->Result<Value,String>{
+ let email=input.trim().to_lowercase();
+ if email.len()>254||email.is_empty()||!email.contains('@')||email.chars().any(|c|c.is_whitespace()||!c.is_ascii()){return Err("Enter a valid email address.".into());}
+ let digest=format!("{:x}",md5::compute(email.as_bytes()));
+ let c=http_client(12)?;
+ let url=format!("https://www.gravatar.com/{digest}.json");
+ let r=c.get(url).send().await.map_err(|e|e.to_string())?;
+ if r.status()==reqwest::StatusCode::NOT_FOUND{return Ok(serde_json::json!({"found":false,"email_hash":digest,"source":"Gravatar public profile API"}));}
+ if !r.status().is_success(){return Err(format!("Gravatar returned HTTP {}",r.status()));}
+ let v=r.json::<Value>().await.map_err(|e|e.to_string())?;
+ Ok(serde_json::json!({"found":true,"email_hash":digest,"profile":v,"profile_url":format!("https://gravatar.com/{digest}"),"source":"Gravatar public profile API","caution":"A matching profile is not proof of email ownership or real-world identity. Only the normalized email hash is sent to Gravatar."}))
+}
+
 fn database(app:&AppHandle)->Result<rusqlite::Connection,String>{let mut p:PathBuf=app.path().app_data_dir().map_err(|e|e.to_string())?;std::fs::create_dir_all(&p).map_err(|e|e.to_string())?;p.push("archivex.sqlite3");let c=rusqlite::Connection::open(p).map_err(|e|e.to_string())?;c.execute_batch("PRAGMA foreign_keys=ON; CREATE TABLE IF NOT EXISTS cases(id INTEGER PRIMARY KEY AUTOINCREMENT,title TEXT NOT NULL,created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP); CREATE TABLE IF NOT EXISTS findings(id INTEGER PRIMARY KEY AUTOINCREMENT,case_id INTEGER NOT NULL,kind TEXT NOT NULL,title TEXT NOT NULL,detail TEXT NOT NULL,source_url TEXT NOT NULL DEFAULT '',created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,FOREIGN KEY(case_id) REFERENCES cases(id) ON DELETE CASCADE);").map_err(|e|e.to_string())?;Ok(c)}
 #[tauri::command]
 fn case_list(app:AppHandle)->Result<Vec<Value>,String>{let c=database(&app)?;let mut s=c.prepare("SELECT id,title,created_at,(SELECT COUNT(*) FROM findings WHERE case_id=cases.id) FROM cases ORDER BY id DESC").map_err(|e|e.to_string())?;let rows=s.query_map([],|r|Ok(serde_json::json!({"id":r.get::<_,i64>(0)?,"title":r.get::<_,String>(1)?,"created_at":r.get::<_,String>(2)?,"findings":r.get::<_,i64>(3)?}))).map_err(|e|e.to_string())?;rows.collect::<Result<Vec<_>,_>>().map_err(|e|e.to_string())}
@@ -453,7 +501,7 @@ pub fn run() {
     tauri::Builder::default()
         .invoke_handler(tauri::generate_handler![
             archive_lookup, domain_intel, ip_intel, username_search, hash_lookup,
-            github_intel, case_list, case_create, case_add_finding, case_findings,
+            github_intel, github_repository_intel, bitcoin_address_intel, gravatar_lookup, case_list, case_create, case_add_finding, case_findings,
             case_delete, plugin_list, plugin_run, osint_tool_status, install_osint_tool, run_osint_tool,
             start_local_api
         ])
