@@ -188,6 +188,23 @@ async function renderOsintTools(){
   finally{loading=false;refreshButton.disabled=false;refreshButton.textContent="CHECK INSTALLATIONS";}
  };
  refreshButton.addEventListener("click",()=>void load());await load();
+ const extra=document.createElement("section");extra.className="research-modules";
+ extra.innerHTML='<div class="section-heading"><div><span>ADDITIONAL RESEARCH</span><h3>Other evidence sources</h3></div><small>PUBLIC DATA · NO RECONNAISSANCE</small></div><div class="research-grid"><article class="research-card"><div class="research-card-head"><span>01 / REPOSITORY</span><h4>GitHub repository</h4><p>Public repository metadata, language breakdown and recent contributors.</p></div><form id="repo-lookup"><label>OWNER / REPOSITORY</label><input name="repo" placeholder="owner/repository" required maxlength="100"><button type="submit">LOOK UP REPOSITORY</button></form><pre class="research-output" id="repo-output">Awaiting input.</pre></article><article class="research-card"><div class="research-card-head"><span>02 / BLOCKCHAIN</span><h4>Bitcoin address</h4><p>Public on-chain balance and transaction totals from the mempool.space API.</p></div><form id="btc-lookup"><label>BITCOIN ADDRESS</label><input name="address" placeholder="Paste a public address" required maxlength="100"><button type="submit">INSPECT ADDRESS</button></form><pre class="research-output" id="btc-output">Awaiting input.</pre></article><article class="research-card"><div class="research-card-head"><span>03 / PUBLIC PROFILE</span><h4>Gravatar profile</h4><p>Checks whether an email hash has a publicly available Gravatar profile. The address itself is not sent.</p></div><form id="email-lookup"><label>EMAIL ADDRESS</label><input name="email" type="email" placeholder="name@example.com" required maxlength="254"><button type="submit">CHECK PUBLIC PROFILE</button></form><pre class="research-output" id="email-output">Awaiting input.</pre></article></div>';
+ view.append(extra);
+ const bindLookup=(formId:string,outputId:string,command:string,arg:string)=>{
+  const form=document.querySelector<HTMLFormElement>("#"+formId)!;
+  const output=document.querySelector<HTMLElement>("#"+outputId)!;
+  form.addEventListener("submit",async e=>{
+   e.preventDefault();const input=form.elements.namedItem(arg) as HTMLInputElement;
+   const button=form.querySelector<HTMLButtonElement>("button")!;button.disabled=true;button.textContent="QUERYING…";output.textContent="Retrieving public data…";
+   try{const result=await invoke(command,{input:input.value.trim()});output.textContent=JSON.stringify(result,null,2);if(activeCaseId!==null)await invoke("case_add_finding",{caseId:activeCaseId,kind:command,title:command+" — "+input.value.trim(),detail:JSON.stringify(result),sourceUrl:null});}
+   catch(err){output.textContent=String(err);}
+   finally{button.disabled=false;button.textContent=formId==="repo-lookup"?"LOOK UP REPOSITORY":formId==="btc-lookup"?"INSPECT ADDRESS":"CHECK PUBLIC PROFILE";}
+  });
+ };
+ bindLookup("repo-lookup","repo-output","github_repository_intel","repo");
+ bindLookup("btc-lookup","btc-output","bitcoin_address_intel","address");
+ bindLookup("email-lookup","email-output","gravatar_lookup","email");
  const batch=document.querySelector<HTMLFormElement>("#batch-run")!;
  const batchButton=document.querySelector<HTMLButtonElement>("#batch-button")!;
  const batchResults=document.querySelector<HTMLElement>("#batch-results")!;
