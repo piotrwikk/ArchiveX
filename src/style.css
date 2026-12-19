@@ -190,3 +190,142 @@ button:focus-visible,a:focus-visible{outline:2px solid var(--accent-strong);outl
 .tool-result-note{color:#aebfb1;font-size:9px;line-height:1.6}
 @media(max-width:1050px){.batch-run{grid-template-columns:1fr 1fr}.batch-run button{grid-column:1/-1}.batch-results{grid-template-columns:1fr}}
 @media(max-width:760px){.batch-run{grid-template-columns:1fr}}
+
+
+/* ── ArchiveX / intelligence desk visual system ─────────────────────────── */
+:root{
+ --bg:#0b1118;--sidebar:#0e1720;--panel:#111d27;--panel-raised:#172633;
+ --line:#263846;--line-soft:#1d2c38;--text:#e8f0f2;--muted:#91a5b0;
+ --accent:#b9ef85;--accent-strong:#d0ff9b;--accent-dark:#29432d;
+ --input:#0b141c;--danger:#ffaaa0;
+ color-scheme:dark;
+}
+*{box-sizing:border-box}
+body{min-width:740px;background:radial-gradient(ellipse at 78% -15%,rgba(54,107,103,.18),transparent 40%),var(--bg);color:var(--text);font-family:Inter,"Segoe UI",Arial,sans-serif;font-size:13px;letter-spacing:0}
+button,input,select{font:inherit}
+button,a{transition:none!important;animation:none!important}
+.sidebar{width:252px;background:linear-gradient(180deg,#101c26 0%,#0c151d 100%);border-right:1px solid #263744;padding:25px 17px 18px}
+.brand-lockup{display:flex;align-items:center;gap:12px;padding:3px 7px 30px}
+.brand-mark{width:38px;height:38px;display:grid;place-items:center;border:1px solid #6c9670;background:linear-gradient(145deg,#b9ef85,#74a88d);color:#0d1918;font:700 14px "JetBrains Mono",monospace;letter-spacing:-1px;box-shadow:0 0 25px rgba(185,239,133,.13)}
+.brand-copy{display:grid;gap:4px}
+.brand-copy strong{font:700 13px "JetBrains Mono",monospace;letter-spacing:1.6px;color:#f2f7f5}
+.brand-copy small,.sidebar-caption,.version-label{font:9px "JetBrains Mono",monospace;letter-spacing:1.1px;color:#8195a1}
+.sidebar-caption{padding:10px 10px 9px;border-top:1px solid #243541}
+nav{display:grid;gap:5px}
+nav button{display:flex;align-items:center;gap:11px;min-height:43px;padding:0 10px;border:1px solid transparent;background:transparent;color:#9eb0ba;text-align:left;font:12px Inter,"Segoe UI",sans-serif;border-radius:5px;cursor:pointer}
+nav button .nav-index{font:9px "JetBrains Mono",monospace;color:#718793;width:19px}
+nav button .nav-arrow{margin-left:auto;color:#9fce80;opacity:0}
+nav button.active{background:linear-gradient(90deg,rgba(185,239,133,.13),rgba(185,239,133,.035));border-color:#405849;color:#f1f7f1}
+nav button.active .nav-index{color:#c3ef99}
+nav button.active .nav-arrow{opacity:1}
+nav button:hover{background:#172630;color:#f0f6f5}
+.sidebar-bottom{margin-top:auto;padding:17px 6px 0;border-top:1px solid #243541}
+.local-state{display:flex;align-items:center;gap:10px;padding:10px 8px;background:#14221f;border:1px solid #2e473c}
+.signal-dot{display:inline-block;width:7px;height:7px;flex:0 0 7px;border-radius:50%;background:#b9ef85;box-shadow:0 0 10px rgba(185,239,133,.55)}
+.local-state div{display:grid;gap:4px}
+.local-state b{font:9px "JetBrains Mono",monospace;color:#dcebdd;letter-spacing:.4px}
+.local-state small{font:8px "JetBrains Mono",monospace;color:#8da39a}
+.version-label{display:block;padding:15px 8px 0;font-size:8px}
+.app-main{margin-left:252px;max-width:none;min-height:100vh;padding:0 42px 25px}
+.topbar{height:68px;border-bottom:1px solid #243541;padding:0;display:flex;align-items:center;justify-content:space-between}
+.breadcrumb{display:flex;align-items:center;gap:12px}
+.breadcrumb>span,.breadcrumb i,.topbar-version{font:9px "JetBrains Mono",monospace;color:#8296a2;letter-spacing:1px;font-style:normal}
+.breadcrumb h1{font:500 12px Inter,"Segoe UI",sans-serif;color:#e3ecef;margin:0}
+.topbar-meta{display:flex;align-items:center;gap:16px}
+.secure-chip{display:flex;align-items:center;gap:8px;border:1px solid #31483d;background:#14211e;color:#b9d6bb;padding:7px 10px;font:9px "JetBrains Mono",monospace;letter-spacing:.4px}
+.secure-chip .signal-dot{width:6px;height:6px;flex-basis:6px}
+.workspace-view{max-width:1450px;margin:0 auto}
+.identity-intro{display:grid;grid-template-columns:minmax(0,1fr) 230px;align-items:end;gap:32px;padding:39px 0 24px}
+.intro-copy>label,.hero-kicker,.section-heading>div>span{display:inline-block;font:9px "JetBrains Mono",monospace;letter-spacing:1.5px;color:#b9ef85}
+.intro-copy>label span{color:#6e8791}
+.identity-intro h2{font:600 clamp(30px,3.4vw,43px)/1.12 Inter,"Segoe UI",sans-serif;letter-spacing:-1.9px;color:#f0f6f4;margin:16px 0 13px}
+.identity-intro p{max-width:690px;color:#9eb0b9;font:13px/1.8 Inter,"Segoe UI",sans-serif;margin:0}
+.hero-aside{justify-self:end;width:100%;padding:16px 18px;border:1px solid #2a3d48;background:linear-gradient(145deg,rgba(24,43,51,.88),rgba(15,27,36,.9));position:relative;overflow:hidden}
+.hero-aside:after{content:"";position:absolute;width:130px;height:130px;right:-60px;top:-62px;border:1px solid rgba(185,239,133,.2);transform:rotate(45deg);box-shadow:0 0 0 15px rgba(185,239,133,.025),0 0 0 30px rgba(185,239,133,.02)}
+.hero-aside>span{display:block;font:8px "JetBrains Mono",monospace;color:#8199a2;letter-spacing:1.1px}
+.hero-aside strong{display:block;margin:12px 0;font:600 19px/1.25 Inter,"Segoe UI",sans-serif;color:#e9f2ee;letter-spacing:-.4px}
+.hero-rule{height:1px;background:linear-gradient(90deg,#9ed27d,transparent);margin:14px 0}
+.hero-aside small{font:8px/1.8 "JetBrains Mono",monospace;color:#8fa49d;letter-spacing:.5px}
+.batch-run{max-width:none;display:grid;grid-template-columns:minmax(250px,1fr) 190px auto;align-items:end;gap:12px;padding:18px 19px 13px;background:linear-gradient(120deg,#14232c,#111d27);border:1px solid #304451;box-shadow:0 16px 42px rgba(0,0,0,.16);position:relative}
+.batch-run:before{content:"";position:absolute;left:0;top:0;bottom:0;width:2px;background:#b9ef85}
+.batch-run b{display:block;font:9px "JetBrains Mono",monospace;letter-spacing:1px;color:#a6bbc0;margin-bottom:9px}
+.batch-run input,.batch-run select{height:45px;margin:0;padding:0 13px;background:#0b151d;border:1px solid #334956;border-radius:3px;color:#f0f6f5;font:12px Inter,"Segoe UI",sans-serif;outline:none}
+.batch-run input::placeholder{color:#647984}
+.batch-run input:focus,.batch-run select:focus{border-color:#9dce7d;outline:none;box-shadow:0 0 0 2px rgba(185,239,133,.1)}
+.batch-run button{height:45px;min-height:45px;display:flex;align-items:center;justify-content:space-between;gap:22px;padding:0 15px;background:#b9ef85;border:1px solid #c9f5a3;color:#142019;border-radius:3px;font:700 9px "JetBrains Mono",monospace;letter-spacing:.4px;cursor:pointer;white-space:nowrap}
+.batch-run button:hover{background:#cbf5a0}
+.batch-run button:disabled{opacity:.55;cursor:wait}
+.button-arrow{font-size:15px}
+.search-footnote{grid-column:1/-1;color:#8197a1;font:9px "JetBrains Mono",monospace;padding-top:5px}
+.search-footnote span{color:#b9ef85;padding-right:6px}
+.batch-results{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:11px;max-width:none}
+.batch-results>p{grid-column:1/-1;color:#92a6ae;font:10px "JetBrains Mono",monospace}
+.batch-card{min-width:0;padding:15px;background:#111d27;border:1px solid #2a3d49}
+.batch-card>b{display:block;color:#d9e8e4;font:10px "JetBrains Mono",monospace;padding-bottom:10px;border-bottom:1px solid #283b47}
+.batch-card-body{padding-top:10px;color:#c5d3d5}
+.section-heading{display:flex;justify-content:space-between;align-items:end;margin:28px 0 13px;padding-bottom:12px;border-bottom:1px solid #263946}
+.section-heading>div>span{font-size:8px;color:#8da49d}
+.section-heading h3{margin:5px 0 0;font:600 18px Inter,"Segoe UI",sans-serif;color:#eaf2ef;letter-spacing:-.4px}
+.section-heading>button,.tool-toolbar button{background:transparent;border:1px solid #334b56;color:#a9c2c3;padding:9px 12px;font:9px "JetBrains Mono",monospace;cursor:pointer;border-radius:3px}
+.section-heading>button:hover,.tool-toolbar button:hover{border-color:#9acb80;color:#d7efc8}
+.tool-toolbar{display:none}
+.tool-grid{max-width:none;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.tool-card{background:linear-gradient(145deg,#14232d,#111c26);border:1px solid #2a3d49;padding:17px;border-radius:4px;box-shadow:0 7px 20px rgba(0,0,0,.09)}
+.tool-top{align-items:center}
+.tool-top b{font:600 15px Inter,"Segoe UI",sans-serif;color:#edf4f1}
+.tool-ready,.tool-missing{font:8px "JetBrains Mono",monospace;letter-spacing:.5px;padding:5px 7px;border-radius:2px}
+.tool-ready{background:#172a22;border-color:#49694f;color:#c0e8a4}
+.tool-missing{background:#2b251b;border-color:#6b5940;color:#e6c99f}
+.tool-card>p{min-height:48px;color:#9eb1b9;font:11px/1.7 Inter,"Segoe UI",sans-serif}
+.tool-source{font:8px "JetBrains Mono",monospace;color:#a9d68b;margin:3px 0 13px}
+.tool-install{min-height:37px;background:#1a2a32;border:1px solid #47616b;color:#d9e9e5;font:9px "JetBrains Mono",monospace;letter-spacing:.4px;border-radius:3px}
+.tool-install:hover:not(:disabled){background:#243b3d;border-color:#a6d982;color:#eaffd8}
+.tool-run{gap:7px;margin:0 0 10px}
+.tool-run input{height:38px;margin:0;padding:0 10px;background:#0b151d;border:1px solid #334956;border-radius:3px;font:11px Inter,"Segoe UI",sans-serif}
+.tool-run button{min-height:38px;background:#b9ef85;border:1px solid #c9f5a3;color:#152019;padding:0 13px;font:700 8px "JetBrains Mono",monospace;border-radius:3px}
+.tool-run button:hover{background:#d0f7a8}
+.tool-card details{font:9px "JetBrains Mono",monospace;color:#9eb1b9}
+.tool-card summary{color:#b9d5a5}
+.tool-card pre{background:#0b151d;border:1px solid #263a45;border-radius:2px;color:#c1d0d1}
+.tool-output{background:#0d1821;border:1px solid #2a3d49;color:#d5e1df;font:10px/1.7 "JetBrains Mono",monospace;border-radius:3px}
+.results{max-width:none;background:#111d27;border:1px solid #2a3d49;color:#dce8e7;border-radius:4px}
+.results article{border-color:#293c47}
+.results article b{color:#edf4f1}
+.results article p{color:#9eafb6}
+.results a,.sources a{color:#b9ef85}
+.intro:not(.identity-intro){padding:34px 0 22px}
+.intro:not(.identity-intro) label{background:#172a22;border-color:#49694f;color:#b9ef85}
+.intro:not(.identity-intro) h2{font:600 27px Inter,"Segoe UI",sans-serif;letter-spacing:-.8px;color:#edf4f1}
+.intro:not(.identity-intro) p{font:13px/1.8 Inter,"Segoe UI",sans-serif;color:#9eb0b9}
+form:not(.batch-run){background:#111d27;border:1px solid #2a3d49;border-radius:4px}
+form:not(.batch-run) input{background:#0b151d;border:1px solid #334956;border-radius:3px;font-family:Inter,"Segoe UI",sans-serif}
+form:not(.batch-run) button,.row button,#start-api,#refresh-plugins{background:#b9ef85;border:1px solid #c9f5a3;color:#152019;border-radius:3px;font:700 9px "JetBrains Mono",monospace}
+.sources{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.sources article{background:#111d27;border:1px solid #2a3d49;border-radius:4px}
+.sources b{font:600 13px Inter,"Segoe UI",sans-serif}
+.sources p{font:11px/1.8 Inter,"Segoe UI",sans-serif;color:#9eb0b9}
+.notice{background:#14232c;border-color:#38505b;border-radius:4px}
+footer{display:flex;justify-content:space-between;border-color:#243541;color:#7f939d;font:8px "JetBrains Mono",monospace;letter-spacing:.5px}
+.data-row{border-color:#263a45}
+.data-key{color:#91a8ad;font:9px "JetBrains Mono",monospace}
+.data-value{color:#e0eae8;font:11px/1.7 Inter,"Segoe UI",sans-serif}
+.data-value summary{color:#b9ef85}
+.case-toolbar button{background:#182a32;border-color:#3c5661;color:#c8d9d8;border-radius:3px}
+button:focus-visible,a:focus-visible{outline:2px solid #b9ef85;outline-offset:3px}
+@media(max-width:1050px){
+ .app-main{padding:0 25px 22px}
+ .identity-intro{grid-template-columns:minmax(0,1fr) 190px}
+ .batch-run{grid-template-columns:minmax(200px,1fr) 165px}
+ .batch-run button{grid-column:1/-1}
+}
+@media(max-width:800px){
+ .sidebar{width:210px}
+ .app-main{margin-left:210px;padding:0 17px 18px}
+ .identity-intro{grid-template-columns:1fr}
+ .hero-aside{display:none}
+ .tool-grid,.batch-results{grid-template-columns:1fr}
+ .batch-run{grid-template-columns:1fr}
+ .batch-run button{grid-column:auto}
+ .search-footnote{grid-column:auto}
+}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
