@@ -6,6 +6,14 @@ import "@fontsource/jetbrains-mono/700.css";
 import "./style.css";
 type Item={title:string;detail:string;url?:string};
 const root=document.querySelector<HTMLDivElement>("#app")!;
+// Preserve native clipboard behavior in the WebView, even if an older handler tries to intercept it.
+document.addEventListener("paste",event=>{
+ const target=event.target;
+ if(target instanceof HTMLInputElement||target instanceof HTMLTextAreaElement||target instanceof HTMLElement&&target.isContentEditable){
+  event.stopImmediatePropagation();
+ }
+},true);
+
 root.innerHTML='<aside class="sidebar"><div class="brand-lockup"><div class="brand-mark">AX</div><div class="brand-copy"><strong>ARCHIVEX</strong><small>INVESTIGATION DESK</small></div></div><div class="sidebar-caption">WORKSPACE</div><nav><button data-tab="osint"><span>Identity research</span></button><button data-tab="cases"><span>Cases</span></button><button data-tab="plugins"><span>Extensions</span></button><button data-tab="api"><span>Local API</span></button><button data-tab="about"><span>About & sources</span></button></nav><div class="sidebar-bottom"><span>LOCAL CASE STORAGE</span><small>ARCHIVEX · 0.3.0</small></div></aside><main class="app-main"><header class="topbar"><div class="breadcrumb"><span>ARCHIVEX</span><i>/</i><h1 id="title">Identity research</h1></div><span class="topbar-version">0.3.0</span></header><section id="view" class="workspace-view"></section><footer><span>ARCHIVEX</span><span>Public-source research · Verify findings independently</span></footer></main>';
 const view=document.querySelector<HTMLElement>("#view")!,title=document.querySelector<HTMLElement>("#title")!;
 type Tab="about"|"osint"|"cases"|"plugins"|"api";
@@ -189,7 +197,7 @@ async function renderOsintTools(){
  };
  refreshButton.addEventListener("click",()=>void load());await load();
  const extra=document.createElement("section");extra.className="research-modules";
- extra.innerHTML='<div class="section-heading"><div><span>ADDITIONAL RESEARCH</span><h3>Other evidence sources</h3></div><small>PUBLIC DATA · NO RECONNAISSANCE</small></div><div class="research-grid"><article class="research-card"><div class="research-card-head"><span>01 / REPOSITORY</span><h4>GitHub repository</h4><p>Public repository metadata, language breakdown and recent contributors.</p></div><form id="repo-lookup"><label>OWNER / REPOSITORY</label><input name="repo" placeholder="owner/repository" required maxlength="100"><button type="submit">LOOK UP REPOSITORY</button></form><pre class="research-output" id="repo-output">Awaiting input.</pre></article><article class="research-card"><div class="research-card-head"><span>02 / BLOCKCHAIN</span><h4>Bitcoin address</h4><p>Public on-chain balance and transaction totals from the mempool.space API.</p></div><form id="btc-lookup"><label>BITCOIN ADDRESS</label><input name="address" placeholder="Paste a public address" required maxlength="100"><button type="submit">INSPECT ADDRESS</button></form><pre class="research-output" id="btc-output">Awaiting input.</pre></article><article class="research-card"><div class="research-card-head"><span>03 / BLOCKCHAIN</span><h4>Ethereum address</h4><p>Inspect a public Ethereum address for native balance, transaction count, ENS name and contract status.</p></div><form id="eth-address-lookup"><label>ETHEREUM ADDRESS</label><input name="address" placeholder="0x…" required maxlength="42" spellcheck="false" autocomplete="off"><button type="submit">INSPECT ADDRESS</button></form><pre class="research-output" id="eth-address-output">Awaiting input.</pre></article><article class="research-card"><div class="research-card-head"><span>04 / BLOCKCHAIN</span><h4>Ethereum transaction</h4><p>Inspect a transaction hash for status, block, sender, recipient and transferred value.</p></div><form id="eth-tx-lookup"><label>TRANSACTION HASH</label><input name="hash" placeholder="0x…" required maxlength="66" spellcheck="false" autocomplete="off"><button type="submit">INSPECT TRANSACTION</button></form><pre class="research-output" id="eth-tx-output">Awaiting input.</pre></article><article class="research-card"><div class="research-card-head"><span>03 / EMAIL IDENTITY</span><h4>Gravatar profile</h4><p>Checks for a public profile associated with the normalized email hash. This is a weak signal, not an email ownership check.</p></div><form id="email-lookup"><label>EMAIL ADDRESS</label><input name="email" type="email" placeholder="name@example.com" required maxlength="254"><button type="submit">CHECK PUBLIC PROFILE</button></form><pre class="research-output" id="email-output">Awaiting input.</pre></article><article class="research-card phone-card"><div class="research-card-head"><span>04 / PHONE NUMBER</span><h4>Phone intelligence</h4><p>Validate and inspect an international number with PhoneInfoga. Local parsing works without API keys; optional scanners may need them.</p></div><div class="phone-tool-state"><span id="phone-status">Checking PhoneInfoga…</span><button type="button" id="phone-install">INSTALL PHONE TOOL</button></div><form id="phone-lookup"><label>INTERNATIONAL NUMBER</label><input name="number" placeholder="+1 202 555 0123" required maxlength="24" autocomplete="off"><button type="submit" id="phone-run" disabled>INSPECT NUMBER</button></form><pre class="research-output" id="phone-output">Install PhoneInfoga to enable phone-number research.</pre><small class="phone-note">No live location tracking. A number match does not identify its subscriber.</small></article></div>';
+ extra.innerHTML='<div class="section-heading"><div><span>ADDITIONAL RESEARCH</span><h3>Other evidence sources</h3></div><small>PUBLIC DATA · NO RECONNAISSANCE</small></div><div class="research-grid"><article class="research-card"><div class="research-card-head"><span>01 / REPOSITORY</span><h4>GitHub repository</h4><p>Public repository metadata, language breakdown and recent contributors.</p></div><form id="repo-lookup"><label>OWNER / REPOSITORY</label><input name="repo" placeholder="owner/repository" required maxlength="100"><button type="submit">LOOK UP REPOSITORY</button></form><pre class="research-output" id="repo-output">Awaiting input.</pre></article><article class="research-card"><div class="research-card-head"><span>02 / BLOCKCHAIN</span><h4>Bitcoin address</h4><p>Public on-chain balance and transaction totals from the mempool.space API.</p></div><form id="btc-lookup"><label>BITCOIN ADDRESS</label><input name="address" placeholder="Paste a public address" required maxlength="100"><button type="submit">INSPECT ADDRESS</button></form><pre class="research-output" id="btc-output">Awaiting input.</pre></article><article class="research-card"><div class="research-card-head"><span>03 / BLOCKCHAIN</span><h4>Ethereum address</h4><p>Inspect a public Ethereum address for native balance, transaction count, ENS name and contract status.</p></div><form id="eth-address-lookup"><label>ETHEREUM ADDRESS</label><input name="address" placeholder="0x…" required maxlength="42" spellcheck="false" autocomplete="off"><button type="submit">INSPECT ADDRESS</button></form><pre class="research-output" id="eth-address-output">Awaiting input.</pre></article><article class="research-card"><div class="research-card-head"><span>04 / BLOCKCHAIN</span><h4>Ethereum transaction</h4><p>Inspect a transaction hash for status, block, sender, recipient and transferred value.</p></div><form id="eth-tx-lookup"><label>TRANSACTION HASH</label><input name="hash" placeholder="0x…" required maxlength="66" spellcheck="false" autocomplete="off"><button type="submit">INSPECT TRANSACTION</button></form><pre class="research-output" id="eth-tx-output">Awaiting input.</pre></article><article class="research-card"><div class="research-card-head"><span>03 / EMAIL IDENTITY</span><h4>Gravatar profile</h4><p>Checks for a public profile associated with the normalized email hash. This is a weak signal, not an email ownership check.</p></div><form id="email-lookup"><label>EMAIL ADDRESS</label><input name="email" type="email" placeholder="name@example.com" required maxlength="254"><button type="submit">CHECK PUBLIC PROFILE</button></form><pre class="research-output" id="email-output">Awaiting input.</pre></article><article class="research-card phone-card"><div class="research-card-head"><span>04 / PHONE NUMBER</span><h4>Phone intelligence</h4><p>Validate and inspect an international number with PhoneInfoga. Local parsing works without API keys; optional scanners may need them.</p></div><div class="phone-tool-state"><span>LOCAL ENGINE · NO DOWNLOAD · NO API KEY</span></div><form id="phone-lookup"><label>INTERNATIONAL NUMBER</label><input name="number" placeholder="+1 202 555 0123" required maxlength="24" autocomplete="off"><button type="submit" id="phone-run">INSPECT NUMBER</button></form><pre class="research-output" id="phone-output">Ready. Number analysis runs locally and takes less than a second.</pre><small class="phone-note">No live location tracking. A number match does not identify its subscriber.</small></article></div>';
  view.append(extra);
  const bindLookup=(formId:string,outputId:string,command:string,arg:string)=>{
   const form=document.querySelector<HTMLFormElement>("#"+formId)!;
@@ -208,36 +216,27 @@ async function renderOsintTools(){
  bindLookup("eth-tx-lookup","eth-tx-output","ethereum_transaction_intel","hash");
 
  bindLookup("email-lookup","email-output","gravatar_lookup","email");
- const phoneStatus=document.querySelector<HTMLElement>("#phone-status")!;
- const phoneInstall=document.querySelector<HTMLButtonElement>("#phone-install")!;
  const phoneRun=document.querySelector<HTMLButtonElement>("#phone-run")!;
  const phoneOutput=document.querySelector<HTMLElement>("#phone-output")!;
- const refreshPhone=async()=>{
-  const ready=await invoke<boolean>("phoneinfoga_status");
-  phoneStatus.textContent=ready?"PhoneInfoga installed":"PhoneInfoga not installed";
-  phoneInstall.textContent=ready?"REINSTALL / UPDATE":"INSTALL PHONE TOOL";
-  phoneRun.disabled=!ready;
-  return ready;
- };
- phoneInstall.addEventListener("click",async()=>{
-  phoneInstall.disabled=true;phoneInstall.textContent="INSTALLING…";phoneOutput.textContent="Downloading the official PhoneInfoga binary…";
-  try{const result=await invoke<any>("install_phoneinfoga");await refreshPhone();phoneOutput.textContent=result.stdout||"PhoneInfoga installed.";}
-  catch(err){phoneOutput.textContent=String(err);}
-  finally{phoneInstall.disabled=false;}
- });
  document.querySelector<HTMLFormElement>("#phone-lookup")!.addEventListener("submit",async e=>{
-  e.preventDefault();if(phoneRun.disabled)return;
+  e.preventDefault();
   const number=(document.querySelector<HTMLInputElement>("#phone-lookup input[name=number]")!.value||"").trim();
-  phoneRun.disabled=true;phoneRun.textContent="INSPECTING…";phoneOutput.textContent="Running PhoneInfoga local and available public scanners…";
+  phoneRun.disabled=true;phoneRun.textContent="ANALYZING…";phoneOutput.textContent="Checking numbering-plan metadata locally…";
   try{
-   const result=await invoke<any>("phoneinfoga_scan",{number});
-   const rows=Array.isArray(result.findings)?result.findings:[];
-   phoneOutput.textContent=rows.length?rows.map((row:any)=>row.scanner+"\n"+(row.details||[]).map((x:any)=>x.label+": "+x.value).join("\n")).join("\n\n"):"No scanner findings returned.";
-   if(activeCaseId!==null)await invoke("case_add_finding",{caseId:activeCaseId,kind:"Phone intelligence",title:"Phone number — "+number,detail:JSON.stringify(result),sourceUrl:"https://github.com/sundowndev/phoneinfoga"});
+   const result=await invoke<any>("phone_number_intel",{number});
+   phoneOutput.textContent=[
+    "VALIDITY: "+(result.valid?"VALID NUMBERING PLAN":"NOT VALID / UNRECOGNIZED"),
+    "INTERNATIONAL: "+(result.international||"—"),
+    "E.164: "+(result.e164||"—"),
+    "COUNTRY CALLING CODE: "+(result.country_calling_code||"—"),
+    "TYPE: "+(result.number_type||"Not available"),
+    "",
+    "Source: bundled libphonenumber metadata. This is format and numbering-plan intelligence, not subscriber lookup or live location."
+   ].join("\n");
+   if(activeCaseId!==null)await invoke("case_add_finding",{caseId:activeCaseId,kind:"Phone intelligence",title:"Phone number — "+number,detail:JSON.stringify(result),sourceUrl:"https://github.com/whisperfish/rust-phonenumber"});
   }catch(err){phoneOutput.textContent=String(err);}
   finally{phoneRun.disabled=false;phoneRun.textContent="INSPECT NUMBER";}
  });
- void refreshPhone();
  const batch=document.querySelector<HTMLFormElement>("#batch-run")!;
  const batchButton=document.querySelector<HTMLButtonElement>("#batch-button")!;
  const batchResults=document.querySelector<HTMLElement>("#batch-results")!;
