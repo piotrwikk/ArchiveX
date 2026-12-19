@@ -290,6 +290,7 @@ fn osint_catalog() -> Vec<(&'static str,&'static str,&'static str,&'static str,&
     vec![
         ("enola","Enola","Username discovery","Sherlock-family Go username hunter. Searches public social profiles and exports JSON/CSV.","enola","https://github.com/TheYahya/enola","MIT","Official prebuilt Windows x86_64 release","Official prebuilt Linux x86_64 release","release"),
         ("maigret","Maigret","Username investigation","Builds a username dossier from public profiles, extracts profile details and linked identifiers, and produces structured reports. Official standalone binary is Windows-only.","maigret_standalone","https://github.com/soxoj/maigret","MIT","Official standalone Windows executable","No official Linux standalone executable; Enola is available on Linux","release_windows"),
+        ("phoneinfoga","PhoneInfoga","Phone number intelligence","International number parsing and available public scanners; optional external scanners may require API keys.","phoneinfoga","https://github.com/sundowndev/PhoneInfoga","GPL-3.0","Official prebuilt Windows x86_64 binary","Official prebuilt Linux x86_64 binary","release"),
     ]
 }
 fn quiet_command(program: &str) -> std::process::Command {
@@ -339,6 +340,7 @@ async fn install_prebuilt_release(tool_id:&str)->Result<Value,String>{
     let asset=assets.iter().find(|asset|{
         let name=asset.get("name").and_then(Value::as_str).unwrap_or("").to_ascii_lowercase();
         if asset_rule=="standalone" {name=="maigret_standalone.exe"}
+        else if asset_rule=="phoneinfoga" {name==format!("phoneinfoga_{os}_x86_64.tar.gz")}
         else {name.contains(os)&&name.contains("amd64")&&name.ends_with(".tar.gz")}
     }).ok_or_else(||format!("No official {os} x86_64 binary asset was published for {tool_id}."))?;
     let name=asset.get("name").and_then(Value::as_str).unwrap_or("release.bin");
@@ -496,12 +498,63 @@ async fn run_osint_tool(tool_id: String, input: String, profile: String) -> Resu
         }))
     }).await.map_err(|e|e.to_string())?
 }
+
+#[tauri::command]
+fn phoneinfoga_status()->bool{
+    let executable=if cfg!(target_os="windows"){"phoneinfoga.exe"}else{"phoneinfoga"};
+    command_with_tool_path(executable).arg("version").output().map(|o|o.status.success()).unwrap_or(false)
+}
+#[tauri::command]
+async fn install_phoneinfoga()->Result<Value,String>{install_prebuilt_release("phoneinfoga").await}
+#[tauri::command]
+async fn phoneinfoga_scan(number:String)->Result<Value,String>{
+    let value=number.trim().to_string();
+    let digits=value.trim_start_matches('+');
+    if !value.starts_with('+')||digits.len()<8||digits.len()>15||!digits.chars().all(|c|c.is_ascii_digit()){
+        return Err("Enter an international phone number in E.164 form, including + and country code (for example +442079460958).".into());
+    }
+    tokio::task::spawn_blocking(move||{
+        use std::{process::Stdio,io::Read,thread,time::{Duration,Instant}};
+        let mut child=command_with_tool_path(if cfg!(target_os="windows"){"phoneinfoga.exe"}else{"phoneinfoga"})
+            .args(["scan","-n",&value]).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn()
+            .map_err(|e|format!("Could not start PhoneInfoga: {e}. Install the official binary first."))?;
+        let stdout=child.stdout.take().ok_or("Could not capture PhoneInfoga output")?;
+        let stderr=child.stderr.take().ok_or("Could not capture PhoneInfoga errors")?;
+        let out_thread=thread::spawn(move||{let mut s=String::new();let _=stdout.take(500_000).read_to_string(&mut s);s});
+        let err_thread=thread::spawn(move||{let mut s=String::new();let _=stderr.take(100_000).read_to_string(&mut s);s});
+        let started=Instant::now();
+        let status=loop{
+            if let Some(s)=child.try_wait().map_err(|e|e.to_string())?{break s;}
+            if started.elapsed()>Duration::from_secs(120){let _=child.kill();let _=child.wait();return Err("PhoneInfoga exceeded the 120-second safety limit.".into());}
+            thread::sleep(Duration::from_millis(100));
+        };
+        let stdout=out_thread.join().unwrap_or_default();
+        let stderr=err_thread.join().unwrap_or_default();
+        let mut findings:Vec<Value>=Vec::new();let mut scanner=String::from("PhoneInfoga");
+        for line in stdout.lines(){
+            let line=line.trim();
+            if let Some(name)=line.strip_prefix("Results for "){scanner=name.trim().to_string();continue;}
+            if let Some((key,val))=line.split_once(':'){
+                let key=key.trim();let val=val.trim();
+                if !key.is_empty()&&!val.is_empty()&&!key.starts_with("PhoneInfoga")&&!key.starts_with("Usage"){
+                    if let Some(row)=findings.iter_mut().find(|r|r["scanner"]==scanner){
+                        row["details"].as_array_mut().map(|a|a.push(serde_json::json!({"label":key,"value":val})));
+                    }else{
+                        findings.push(serde_json::json!({"scanner":scanner,"details":[{"label":key,"value":val}]}));
+                    }
+                }
+            }
+        }
+        Ok(serde_json::json!({"number":value,"success":status.success(),"findings":findings,"stderr":stderr.trim(),"source":"PhoneInfoga v2.11.0","note":"Results are limited to public scanner data and numbering-plan metadata. Carrier data may be absent or outdated; no live location or subscriber identity is provided."}))
+    }).await.map_err(|e|e.to_string())?
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
         .invoke_handler(tauri::generate_handler![
             archive_lookup, domain_intel, ip_intel, username_search, hash_lookup,
-            github_intel, github_repository_intel, bitcoin_address_intel, gravatar_lookup, case_list, case_create, case_add_finding, case_findings,
+            github_intel, github_repository_intel, bitcoin_address_intel, gravatar_lookup, phoneinfoga_status, install_phoneinfoga, phoneinfoga_scan, case_list, case_create, case_add_finding, case_findings,
             case_delete, plugin_list, plugin_run, osint_tool_status, install_osint_tool, run_osint_tool,
             start_local_api
         ])
