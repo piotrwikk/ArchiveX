@@ -233,7 +233,6 @@ async function renderOsintTools(){
     "INTERNATIONAL: "+(result.international||"—"),
     "E.164: "+(result.e164||"—"),
     "COUNTRY CALLING CODE: "+(result.country_calling_code||"—"),
-    "TYPE: "+(result.number_type||"Not available"),
     "",
     "Source: bundled libphonenumber metadata. This is format and numbering-plan intelligence, not subscriber lookup or live location."
    ].join("\n");
