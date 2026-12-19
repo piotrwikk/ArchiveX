@@ -1,6 +1,6 @@
 # ArchiveX
 
-ArchiveX is an open-source OSINT desktop workstation built with Rust, Tauri and TypeScript. It focuses on username-based public-account discovery and local investigation management.
+ArchiveX is an open-source OSINT desktop workstation built with Rust, Tauri and TypeScript. It covers public identity research, phone-number intelligence and local investigation management.
 
 ## Main workspace
 
@@ -8,6 +8,13 @@ ArchiveX is an open-source OSINT desktop workstation built with Rust, Tauri and 
 - Local SQLite investigation cases, findings and JSON/CSV export.
 - JSON-based HTTPS provider plugin registry.
 - Optional authenticated local API bound to 127.0.0.1.
+
+## Phone-number intelligence
+
+- PhoneInfoga v2.11.0 is installed from its official prebuilt Windows/Linux x86_64 release archive (GPL-3.0).
+- The local scanner parses international phone numbers into normalized formats and numbering-plan details without requiring an API key.
+- Optional third-party scanners are skipped unless the user configures their own provider credentials; no credentials are bundled or transmitted by ArchiveX.
+- PhoneInfoga is stable but upstream is unmaintained. Carrier and line-type details may be unavailable or outdated. It does not provide live location or verified subscriber identity.
 
 ## Username OSINT tools
 
