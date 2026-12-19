@@ -556,7 +556,7 @@ fn phone_number_intel(number:String)->Result<Value,String>{
     let valid=phonenumber::is_valid(&parsed);
     let international=parsed.format().mode(phonenumber::Mode::International).to_string();
     let e164=parsed.format().mode(phonenumber::Mode::E164).to_string();
-    let country_calling_code=parsed.code().to_string();
+    let country_calling_code=parsed.code().value().to_string();
     Ok(serde_json::json!({
         "input":value,
         "valid":valid,
