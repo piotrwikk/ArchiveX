@@ -244,8 +244,18 @@ fn osint_catalog() -> Vec<(&'static str,&'static str,&'static str,&'static str,&
         ("maigret","Maigret","Username investigation","Builds a username dossier from public profiles, extracts profile details and linked identifiers, and produces structured reports. Official standalone binary is Windows-only.","maigret_standalone","https://github.com/soxoj/maigret","MIT","Official standalone Windows executable","No official Linux standalone executable; Enola is available on Linux","release_windows"),
     ]
 }
-fn command_with_tool_path(program: &str) -> std::process::Command {
+fn quiet_command(program: &str) -> std::process::Command {
     let mut command = std::process::Command::new(program);
+    // A GUI application must not spawn visible Windows console windows for helper tools.
+    #[cfg(target_os = "windows")]
+    {
+        use std::os::windows::process::CommandExt;
+        command.creation_flags(0x08000000); // CREATE_NO_WINDOW
+    }
+    command
+}
+fn command_with_tool_path(program: &str) -> std::process::Command {
+    let mut command = quiet_command(program);
     let mut paths: Vec<std::path::PathBuf> = std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default()).collect();
     if let Some(home) = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE")) {
         paths.push(std::path::PathBuf::from(&home).join("go").join("bin"));
@@ -299,7 +309,7 @@ async fn install_prebuilt_release(tool_id:&str)->Result<Value,String>{
     } else {
         let dir=std::env::temp_dir().join(format!("archivex-{tool_id}-{}-extract",uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&dir).map_err(|e|e.to_string())?;
-        let status=std::process::Command::new("tar").arg("-xzf").arg(&temp).arg("-C").arg(&dir).status()
+        let status=quiet_command("tar").arg("-xzf").arg(&temp).arg("-C").arg(&dir).status()
             .map_err(|e|format!("Could not extract official tar.gz archive: {e}. Windows 10/11 and standard Linux distributions include tar."))?;
         let _=std::fs::remove_file(&temp);
         if !status.success(){let _=std::fs::remove_dir_all(&dir);return Err("Official release archive extraction failed.".into());}
